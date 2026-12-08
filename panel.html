@@ -53,13 +53,23 @@
   .macro .mt { display:flex; justify-content:space-between; font-size:10.5px; font-weight:600; color:var(--dim); margin-bottom:5px; text-transform:uppercase; letter-spacing:.05em; }
   .macro .mt b { color:var(--hot); font-variant-numeric:tabular-nums; }
 
-  #wallWrap { position:relative; border-radius:11px; overflow:hidden; background:#05050a; aspect-ratio:4/3; }
-  #vidFeed { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+  #wallWrap { position:relative; border-radius:11px; overflow:hidden; background:#05050a; aspect-ratio:4/3; display:flex; align-items:center; justify-content:center; }
+  #wallWrap:fullscreen, #wallWrap:-webkit-full-screen, #wallWrap.fs { position:fixed; inset:0; width:100vw; height:100vh; border-radius:0; aspect-ratio:auto; background:#000; z-index:999; }
+  #stageBox { position:relative; width:100%; height:100%; }
+  #vidFeed { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; display:none; }
   #vidFeed.show { display:block; }
   #wall { position:relative; width:100%; height:100%; display:block; cursor:crosshair; touch-action:none; }
-  #badge { position:absolute; top:10px; right:10px; padding:4px 10px; border-radius:99px; background:rgba(255,210,63,0.2); border:1px solid rgba(255,210,63,0.6); color:var(--hot); font-weight:700; font-size:11px; letter-spacing:.08em; opacity:0; transition:opacity .15s; pointer-events:none; backdrop-filter:blur(4px); }
+  #badge { position:absolute; top:10px; right:10px; padding:4px 10px; border-radius:99px; background:rgba(255,210,63,0.2); border:1px solid rgba(255,210,63,0.6); color:var(--hot); font-weight:700; font-size:11px; letter-spacing:.08em; opacity:0; transition:opacity .15s; pointer-events:none; backdrop-filter:blur(4px); z-index:3; }
   #badge.show { opacity:1; }
-  #wallHint { position:absolute; left:10px; top:10px; font-size:11px; color:rgba(255,255,255,0.75); pointer-events:none; background:rgba(5,5,10,0.66); padding:4px 10px; border-radius:99px; backdrop-filter:blur(6px); font-variant-numeric:tabular-nums; }
+  #wallHint { position:absolute; left:10px; top:10px; font-size:11px; color:rgba(255,255,255,0.82); pointer-events:none; background:rgba(5,5,10,0.66); padding:4px 10px; border-radius:99px; backdrop-filter:blur(6px); font-variant-numeric:tabular-nums; z-index:3; }
+  #fsBtn { position:absolute; right:10px; bottom:10px; z-index:5; border:1px solid rgba(255,255,255,0.22); background:rgba(9,9,14,0.68); color:var(--text); font-size:12px; font-weight:600; padding:5px 10px; border-radius:99px; cursor:pointer; backdrop-filter:blur(8px); transition:border-color .15s, background .15s; }
+  #fsBtn:hover { border-color:var(--hot); background:rgba(9,9,14,0.9); }
+  #fsHud { position:absolute; left:16px; right:16px; bottom:16px; z-index:4; display:none; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 12px; border-radius:12px; background:rgba(9,9,14,0.72); border:1px solid rgba(255,255,255,0.14); backdrop-filter:blur(10px); }
+  #wallWrap:fullscreen #fsHud, #wallWrap:-webkit-full-screen #fsHud, #wallWrap.fs #fsHud { display:flex; }
+  #wallWrap:fullscreen #fsBtn, #wallWrap:-webkit-full-screen #fsBtn, #wallWrap.fs #fsBtn { bottom:auto; top:12px; right:12px; }
+  #wallWrap:fullscreen #badge, #wallWrap:-webkit-full-screen #badge, #wallWrap.fs #badge { top:50px; right:12px; }
+  #fsChord { font-size:18px; font-weight:800; color:var(--hot); margin-right:4px; }
+  #fsNotes { font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums; }
 
   .layerBar { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; align-items:center; }
   .ltog { border:1px solid var(--line); background:#0d0d14; color:var(--dim); font-size:11.5px; padding:4px 9px; border-radius:99px; cursor:pointer; }
@@ -178,10 +188,28 @@
       </div>
 
       <div id="wallWrap">
-        <img id="vidFeed" alt="Live camera viewfinder">
-        <canvas id="wall" width="960" height="720"></canvas>
+        <div id="stageBox">
+          <img id="vidFeed" alt="Live camera viewfinder">
+          <canvas id="wall" width="960" height="720"></canvas>
+        </div>
         <div id="wallHint">Drag to play · Scroll = Beam Z · Shift = 2nd torch</div>
         <div id="badge">WHIP</div>
+        <button id="fsBtn" title="Toggle fullscreen camera (F)">⛶ Fullscreen</button>
+        <div id="fsHud">
+          <span id="fsChord">—</span>
+          <span id="fsNotes"></span>
+          <span class="pill" id="fsVox">0/8</span>
+          <div class="spacer"></div>
+          <div class="row" id="fsLayers">
+            <button class="ltog on" data-layer="boxes">Boxes</button>
+            <button class="ltog on" data-layer="flow">Flow</button>
+            <button class="ltog" data-layer="heatmap">Heatmap</button>
+            <button class="ltog on" data-layer="strata">Strata</button>
+            <button class="ltog" data-layer="canopy">Canopy</button>
+            <button class="btn sm ok" id="fsWindBtn">Learn Wind</button>
+          </div>
+          <button class="btn sm" id="fsMuteBtn">🔊 Live</button>
+        </div>
       </div>
 
       <div class="layerBar hidden" id="layerBar">
@@ -385,16 +413,72 @@ let FACTORY_PRESETS = [], USER_PRESETS = [], PORTS = [], PORT1 = "", PORT2 = "",
 let ws = null, inputs = {};
 const LAYERS = { boxes:true, flow:true, heatmap:false, strata:true, canopy:false };
 
-document.querySelectorAll("#layerBar .ltog").forEach(btn => {
-  btn.onclick = () => {
-    const k = btn.dataset.layer;
-    LAYERS[k] = !LAYERS[k];
-    btn.classList.toggle("on", LAYERS[k]);
-    if (k === "heatmap") send({ t:"set_heatmap", on:LAYERS.heatmap });
-  };
+function toggleLayer(k) {
+  LAYERS[k] = !LAYERS[k];
+  document.querySelectorAll(`.ltog[data-layer='${k}']`).forEach(b => b.classList.toggle("on", LAYERS[k]));
+  if (k === "heatmap") send({ t:"set_heatmap", on:LAYERS.heatmap });
+}
+document.querySelectorAll(".ltog[data-layer]").forEach(btn => {
+  btn.onclick = () => toggleLayer(btn.dataset.layer);
 });
 $("windCalibBtn").onclick = () => send({ t:"learn_wind" });
+$("fsWindBtn").onclick = () => send({ t:"learn_wind" });
 $("muteBtn").onclick = () => send({ t:"toggle_mute" });
+$("fsMuteBtn").onclick = () => send({ t:"toggle_mute" });
+
+// Fullscreen viewfinder (supports standard + Safari webkit + CSS fallback, aspect-locked so boxes stay aligned!)
+const wallWrap = $("wallWrap"), stageBox = $("stageBox"), vidFeed = $("vidFeed");
+let camAR = 4 / 3;
+
+function isFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement || wallWrap.classList.contains("fs"));
+}
+function fitStage() {
+  if (S.mode === "nature" && vidFeed.naturalWidth > 0 && vidFeed.naturalHeight > 0) {
+    camAR = vidFeed.naturalWidth / vidFeed.naturalHeight;
+  } else if (S.mode !== "nature") {
+    camAR = 4 / 3;
+  }
+  const fs = isFullscreen();
+  $("fsBtn").textContent = fs ? "✕ Exit" : "⛶ Fullscreen";
+  $("fsLayers").classList.toggle("hidden", S.mode !== "nature");
+  if (!fs) {
+    stageBox.style.width = "100%";
+    stageBox.style.height = "100%";
+    wallWrap.style.aspectRatio = String(camAR);
+    return;
+  }
+  const vw = window.innerWidth, vh = window.innerHeight;
+  if (vw / vh > camAR) {
+    stageBox.style.height = vh + "px";
+    stageBox.style.width = Math.round(vh * camAR) + "px";
+  } else {
+    stageBox.style.width = vw + "px";
+    stageBox.style.height = Math.round(vw / camAR) + "px";
+  }
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else if (wallWrap.classList.contains("fs")) {
+    wallWrap.classList.remove("fs");
+    fitStage();
+  } else {
+    const req = wallWrap.requestFullscreen || wallWrap.webkitRequestFullscreen;
+    if (req) {
+      Promise.resolve(req.call(wallWrap)).catch(() => { wallWrap.classList.add("fs"); fitStage(); });
+    } else {
+      wallWrap.classList.add("fs");
+      fitStage();
+    }
+  }
+}
+$("fsBtn").onclick = ev => { ev.stopPropagation(); toggleFullscreen(); };
+$("wall").addEventListener("dblclick", () => { if (S.mode === "nature") toggleFullscreen(); });
+vidFeed.addEventListener("load", fitStage);
+document.addEventListener("fullscreenchange", fitStage);
+document.addEventListener("webkitfullscreenchange", fitStage);
+window.addEventListener("resize", fitStage);
 
 function fmt(k, v) {
   const sp = SPEC[k]; if (!sp) return v;
@@ -617,6 +701,7 @@ function syncVideoFeed() {
     vidConnected = false;
     vf.removeAttribute("src");
   }
+  fitStage();
 }
 
 function applyMode() {
@@ -652,7 +737,11 @@ $("savePreset").onclick = () => {
 document.addEventListener("keydown", ev => {
   if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
   if (ev.code === "Space") { ev.preventDefault(); send({ t:"tap" }); }
-  else if (ev.code === "Escape") { send({ t:"panic" }); }
+  else if (ev.code === "Escape") {
+    if (wallWrap.classList.contains("fs")) { wallWrap.classList.remove("fs"); fitStage(); }
+    else if (!document.fullscreenElement && !document.webkitFullscreenElement) send({ t:"panic" });
+  }
+  else if (ev.key === "f" || ev.key === "F") { toggleFullscreen(); }
   else if (ev.key === "m" || ev.key === "M") { send({ t:"toggle_mute" }); }
   else if (ev.key >= "1" && ev.key <= "9") {
     const idx = (+ev.key) - 1;
@@ -819,6 +908,9 @@ function onState(m) {
   const mb = $("muteBtn");
   mb.textContent = m.muted ? "🔇 Muted" : "🔊 Live";
   mb.className = "btn " + (m.muted ? "warn" : "ok");
+  const fmb = $("fsMuteBtn");
+  fmb.textContent = m.muted ? "🔇 Muted" : "🔊 Live";
+  fmb.className = "btn sm " + (m.muted ? "warn" : "ok");
 
   const ph = $("phone");
   if (S.mode === "nature" && m.vision && m.vision.cam) {
@@ -834,9 +926,15 @@ function onState(m) {
   vp.className = "pill " + (m.voices >= m.max_voices ? "bad" : (totalV >= m.max_voices ? "warn" : "ok"));
 
   $("bpmDisp").textContent = Math.round(m.bpm || S.bpm || 96);
-  $("chordSym").textContent = S.mode === "theremin" ? (m.lead || "—") : (m.chord_label || "—");
+  const sym = S.mode === "theremin" ? (m.lead || "—") : (m.chord_label || "—");
+  const nts = S.mode === "theremin" ? "" : (m.chord.length ? m.chord.join("  ") : "");
+  $("chordSym").textContent = sym;
   $("chordRoman").textContent = S.mode === "theremin" ? "" : (m.chord_roman || "");
-  $("chordNotes").textContent = S.mode === "theremin" ? "" : (m.chord.length ? m.chord.join("  ") : "");
+  $("chordNotes").textContent = nts;
+  $("fsChord").textContent = sym;
+  $("fsNotes").textContent = nts;
+  $("fsVox").textContent = `Voices: ${m.voices}/${m.max_voices}`;
+  if (S.mode === "nature" && vidFeed.naturalWidth > 0 && Math.abs((vidFeed.naturalWidth / vidFeed.naturalHeight) - camAR) > 0.02) fitStage();
 
   const b = $("badge");
   if (m.gesture) { b.textContent = m.gesture; b.classList.add("show"); }
