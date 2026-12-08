@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+certs/
+models/
+journals/
+settings.json
+*.pt
+*.mlpackage/
+*.onnx
+*.mid
+*.mp4
+.DS_Store

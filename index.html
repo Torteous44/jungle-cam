@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Light Theremin v3 · Camera</title>
+<style>
+  html,body { margin:0; height:100%; background:#000; color:#eee; font:14px -apple-system, system-ui, sans-serif; overflow:hidden; touch-action:manipulation; -webkit-user-select:none; user-select:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; object-fit:contain; }
+  #bar { position:fixed; left:0; right:0; top:0; padding: calc(env(safe-area-inset-top) + 8px) 12px 10px; display:flex; gap:6px; align-items:center;
+         background:linear-gradient(#000d, #0000); z-index:4; }
+  #bar b { flex:1; font-size:15px; }
+  .pill { font-size:12px; padding:4px 9px; border-radius:99px; background:#1a1a22; color:#999; white-space:nowrap; }
+  .ok { color:#4ade80; } .bad { color:#f87171; }
+  .chip { border:1px solid #333; background:#14141c; color:#ddd; font-size:12px; padding:4px 10px; border-radius:99px; }
+  .chip.on { background:#ffd23f; color:#000; border-color:#ffd23f; font-weight:600; }
+  #msg { position:fixed; left:0; right:0; bottom: calc(env(safe-area-inset-bottom) + 14px); text-align:center; color:#bbb; font-size:13px; padding:0 16px; text-shadow:0 1px 4px #000; z-index:4; pointer-events:none; }
+  #start { position:fixed; inset:0; margin:auto; width:220px; height:64px; border:0; border-radius:16px; background:#ffd23f; color:#000; font-size:19px; font-weight:700; z-index:5; }
+  #stealthCover { position:fixed; inset:0; background:#000; z-index:10; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
+  #stealthCover.on { display:flex; }
+  #stealthCover span { color:#262630; font-size:13px; }
+  #stealthDot { width:10px; height:10px; border-radius:50%; background:#2a2510; transition:background .1s; }
+  #stealthDot.lit { background:#5c4a12; }
+</style>
+</head>
+<body>
+<canvas id="view" width="640" height="480"></canvas>
+<div id="bar">
+  <b>🔦 Cam v3</b>
+  <span id="fps" class="pill">0 fps</span>
+  <button id="natBtn" class="chip" title="Stream video frames to Mac Nature/Wildlife CV">Nature</button>
+  <button id="stealthBtn" class="chip">Stealth</button>
+  <button id="maskBtn" class="chip" style="display:none">Clear masks</button>
+  <span id="net" class="pill bad">Mac: offline</span>
+</div>
+<button id="start">Start camera</button>
+<div id="msg">Point at the wall. Tap any stray lamp to mask it. Everything else is controlled on the Mac.</div>
+<div id="stealthCover"><div id="stealthDot"></div><span>Stealth mode · tracking active · tap to wake</span></div>
+<video id="video" playsinline muted autoplay style="display:none"></video>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+let C = { thresh:65, flip_x:false, flip_y:false, facing:"environment", stealth:false, dual_torch:true, mode:"ambient", calib:{ seq:0, action:"learn" } };
+let calibSeen = null;
+let localStealth = false;
+let natureStream = false;
+
+function setNatureStream(on) {
+  natureStream = !!on;
+  $("natBtn").classList.toggle("on", natureStream);
+  if (natureStream) say("Streaming 320×240 nature video to Mac Wildlife CV.");
+  else say("60fps torch tracker active. Tap any lamp to mask it.");
+}
+$("natBtn").onclick = () => setNatureStream(!natureStream);
+
+function setStealth(on) {
+  localStealth = !!on;
+  $("stealthCover").classList.toggle("on", localStealth);
+  $("stealthBtn").classList.toggle("on", localStealth);
+}
+$("stealthBtn").onclick = () => setStealth(!localStealth);
+$("stealthCover").onclick = () => setStealth(false);
+
+function applyCfg(cfg) {
+  if (!cfg) return;
+  const facingChanged = cfg.facing && cfg.facing !== C.facing;
+  const stealthChanged = typeof cfg.stealth === "boolean" && cfg.stealth !== C.stealth;
+  const modeChanged = cfg.mode && cfg.mode !== C.mode;
+  C = Object.assign(C, cfg);
+  if (stealthChanged) setStealth(C.stealth);
+  if (modeChanged && C.mode === "nature" && !natureStream) {
+    say("Mac is in Nature CV mode — tap Nature above to stream over Wi-Fi/Hotspot.");
+  }
+  if (calibSeen === null) calibSeen = C.calib.seq;
+  else if (C.calib.seq !== calibSeen) {
+    calibSeen = C.calib.seq;
+    if (C.calib.action === "clear") { bg = null; say("Room light cleared."); }
+    else if (C.calib.action === "clear_masks") { clearMasks(); }
+    else startCalib();
+  }
+  if (facingChanged && stream) startCamera();
+}
+
+// --------------------------------------------------------------- transport
+let ws = null, wsReady = false, wsFails = 0, useHttp = false, httpBusy = false, latest = null, lastSend = 0;
+function connect() {
+  if (useHttp) return;
+  let opened = false;
+  try { ws = new WebSocket("wss://" + location.host + "/ws"); } catch (e) { wsFailed(); return; }
+  const timer = setTimeout(() => { if (!opened) try { ws.close(); } catch (e) {} }, 3000);
+  ws.onopen = () => { opened = true; clearTimeout(timer); wsReady = true; setNet(true, "Mac: ok"); };
+  ws.onclose = () => { clearTimeout(timer); wsReady = false; if (!opened) wsFailed(); else { setNet(false, "Mac: offline"); setTimeout(connect, 1500); } };
+  ws.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.t === "cfg") applyCfg(m.cfg); } catch (e) {} };
+}
+function wsFailed() { if (++wsFails >= 2) { useHttp = true; post(); } else setTimeout(connect, 1000); }
+function post() {
+  if (httpBusy) return;
+  httpBusy = true;
+  const body = latest ? [latest] : [];
+  latest = null;
+  const t0 = performance.now();
+  fetch("/msg", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body), cache:"no-store" })
+    .then(r => r.json())
+    .then(m => { setNet(true, "Mac: " + Math.round(performance.now() - t0) + "ms"); if (m.t === "cfg") applyCfg(m.cfg); })
+    .catch(() => setNet(false, "Mac: offline"))
+    .finally(() => { httpBusy = false; lastSend = performance.now(); if (latest) post(); });
+}
+function sendLight(m) {
+  if (useHttp) { latest = m; post(); }
+  else if (wsReady && ws.readyState === 1) ws.send(JSON.stringify(m));
+}
+setInterval(() => {
+  if (useHttp && !httpBusy && performance.now() - lastSend > 800) post();
+  else if (!useHttp && wsReady && ws.readyState === 1) ws.send(JSON.stringify({ t:"ping" }));
+}, 1000);
+function setNet(ok, t) { const n = $("net"); n.textContent = t; n.className = "pill " + (ok ? "ok" : "bad"); }
+function say(t) { $("msg").textContent = t; }
+
+// ------------------------------------------------------------ lamp masks
+// Array of {x, y, r} in raw detector coordinates (0..1)
+let masks = [];
+const maskGrid = new Uint8Array(96 * 72);
+function rebuildMaskGrid() {
+  maskGrid.fill(0);
+  for (const m of masks) {
+    const cx = m.x * DW, cy = m.y * DH, r2 = (m.r * DW) * (m.r * DW);
+    for (let y = 0; y < DH; y++) {
+      const dy = y - cy;
+      for (let x = 0; x < DW; x++) {
+        const dx = x - cx;
+        if (dx * dx + dy * dy <= r2) maskGrid[y * DW + x] = 1;
+      }
+    }
+  }
+  $("maskBtn").style.display = masks.length ? "" : "none";
+}
+function clearMasks() { masks = []; rebuildMaskGrid(); say("Lamp masks cleared."); }
+$("maskBtn").onclick = clearMasks;
+
+// ------------------------------------------------------------------ camera
+const video = $("video"), view = $("view"), vctx = view.getContext("2d");
+const DW = 96, DH = 72, NPIX = DW * DH;
+const det = document.createElement("canvas"); det.width = DW; det.height = DH;
+const dctx = det.getContext("2d", { willReadFrequently:true });
+const natCv = document.createElement("canvas"); natCv.width = 320; natCv.height = 240;
+const nctx = natCv.getContext("2d");
+let natBusy = false, lastNatT = 0;
+
+function sendNatureFrame(t) {
+  if (natBusy || t - lastNatT < 66) return;  // ~15 fps over Hotspot/Wi-Fi
+  lastNatT = t;
+  natBusy = true;
+  nctx.drawImage(video, 0, 0, natCv.width, natCv.height);
+  natCv.toBlob(blob => {
+    if (!blob) { natBusy = false; return; }
+    if (!useHttp && wsReady && ws.readyState === 1) {
+      ws.send(blob);
+      natBusy = false;
+    } else if (useHttp) {
+      fetch("/frame", { method:"POST", body:blob, cache:"no-store" })
+        .catch(() => {})
+        .finally(() => { natBusy = false; });
+    } else {
+      natBusy = false;
+    }
+  }, "image/jpeg", 0.65);
+}
+
+// Pre-allocated zero-GC buffers for 60 fps tracking
+const LUMA = new Float32Array(NPIX);
+const VIS = new Uint8Array(NPIX);
+const BFS_Q = new Int32Array(NPIX);
+
+let stream = null, running = false, bg = null, calibFrames = 0, wakeLock = null;
+let prevBlobs = [];
+
+// Tap preview canvas to mask out a stray room lamp
+view.addEventListener("pointerdown", ev => {
+  if (!stream || localStealth) return;
+  const rect = view.getBoundingClientRect();
+  // Account for object-fit: contain letterboxing
+  const vw = view.width, vh = view.height;
+  const scale = Math.min(rect.width / vw, rect.height / vh);
+  const drawW = vw * scale, drawH = vh * scale;
+  const ox = rect.left + (rect.width - drawW) * 0.5;
+  const oy = rect.top + (rect.height - drawH) * 0.5;
+  let nx = (ev.clientX - ox) / drawW;
+  let ny = (ev.clientY - oy) / drawH;
+  if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+  // Convert visual tap coords back to raw detector coords
+  if (C.flip_x) nx = 1 - nx;
+  if (C.flip_y) ny = 1 - ny;
+  // If tapping inside an existing mask, remove it; otherwise add one
+  const hit = masks.findIndex(m => Math.hypot(m.x - nx, m.y - ny) < m.r * 1.15);
+  if (hit >= 0) { masks.splice(hit, 1); say("Mask removed."); }
+  else { masks.push({ x:nx, y:ny, r:0.08 }); say("Lamp masked. Tap it again to remove."); }
+  rebuildMaskGrid();
+});
+
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio:false,
+      video:{
+        facingMode:{ ideal:C.facing },
+        width:{ ideal:640 },
+        height:{ ideal:480 },
+        frameRate:{ ideal:60, min:30 },
+      }
+    });
+  } catch (e) { say("Camera blocked: " + e.message + ". Allow camera access in Safari settings."); return; }
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  $("start").style.display = "none";
+  say("60fps optical tracking live. Tap any lamp to mask it.");
+  bg = null;
+  if (!running) { running = true; requestAnimationFrame(loop); }
+  try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && stream) { try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {} }
+  else sendLight({ t:"light", f:0, x:0.5, y:0.5, p:0, a:0, h:0, blobs:[] });
+});
+$("start").onclick = startCamera;
+
+function rgbToHue(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d < 4) return 0.12;
+  let h;
+  if (mx === r) h = ((g - b) / d) % 6;
+  else if (mx === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  h /= 6;
+  return h < 0 ? h + 1 : h;
+}
+
+function readPixels() {
+  dctx.drawImage(video, 0, 0, DW, DH);
+  const px = dctx.getImageData(0, 0, DW, DH).data;
+  for (let i = 0, j = 0; j < NPIX; i += 4, j++) {
+    LUMA[j] = (px[i] + 2 * px[i + 1] + px[i + 2]) * 0.25;
+  }
+  return px;
+}
+
+function startCalib() {
+  if (!stream) return;
+  bg = new Float32Array(NPIX);
+  calibFrames = 30;
+  say("Learning room light… keep torch OFF.");
+}
+
+function detect() {
+  const px = readPixels();
+  let peak = 0;
+  for (let i = 0; i < NPIX; i++) {
+    if (maskGrid[i]) { LUMA[i] = 0; continue; }
+    const v = bg ? (LUMA[i] - bg[i]) : LUMA[i];
+    LUMA[i] = v > 0 ? v : 0;
+    if (v > peak) peak = v;
+  }
+  if (peak < C.thresh) {
+    prevBlobs = [];
+    return { f:0, x:0.5, y:0.5, p:peak, a:0, h:0.12, blobs:[] };
+  }
+
+  // Adaptive cut so both a strong primary torch AND a slightly dimmer 2nd torch register cleanly
+  const cut = Math.max(C.thresh, peak * 0.52);
+  VIS.fill(0);
+  const found = [];
+
+  for (let i = 0; i < NPIX; i++) {
+    if (VIS[i] || LUMA[i] < cut) continue;
+    let head = 0, tail = 0;
+    BFS_Q[tail++] = i;
+    VIS[i] = 1;
+    let sx = 0, sy = 0, w = 0, n = 0, bp = 0, sr = 0, sg = 0, sb = 0;
+    while (head < tail) {
+      const idx = BFS_Q[head++];
+      const v = LUMA[idx];
+      const y = (idx / DW) | 0;
+      const x = idx - y * DW;
+      const k = v - cut + 1;
+      sx += x * k; sy += y * k; w += k; n++;
+      if (v > bp) bp = v;
+      const pi = idx << 2;
+      sr += px[pi] * k; sg += px[pi + 1] * k; sb += px[pi + 2] * k;
+      // 4-connected neighbors
+      if (x > 0) { const ni = idx - 1; if (!VIS[ni] && LUMA[ni] >= cut) { VIS[ni] = 1; BFS_Q[tail++] = ni; } }
+      if (x + 1 < DW) { const ni = idx + 1; if (!VIS[ni] && LUMA[ni] >= cut) { VIS[ni] = 1; BFS_Q[tail++] = ni; } }
+      if (y > 0) { const ni = idx - DW; if (!VIS[ni] && LUMA[ni] >= cut) { VIS[ni] = 1; BFS_Q[tail++] = ni; } }
+      if (y + 1 < DH) { const ni = idx + DW; if (!VIS[ni] && LUMA[ni] >= cut) { VIS[ni] = 1; BFS_Q[tail++] = ni; } }
+    }
+    if (n >= 2) {
+      let bx = (sx / w + 0.5) / DW;
+      let by = (sy / w + 0.5) / DH;
+      if (C.flip_x) bx = 1 - bx;
+      if (C.flip_y) by = 1 - by;
+      found.push({
+        x: +bx.toFixed(4),
+        y: +by.toFixed(4),
+        p: Math.round(bp),
+        a: +(n / NPIX).toFixed(4),
+        h: +rgbToHue(sr / w, sg / w, sb / w).toFixed(3),
+        w,
+      });
+    }
+  }
+
+  if (!found.length) {
+    prevBlobs = [];
+    return { f:0, x:0.5, y:0.5, p:peak, a:0, h:0.12, blobs:[] };
+  }
+
+  // Sort strongest blobs first; ignore tiny secondary reflections (<12% energy of main beam)
+  found.sort((a, b) => b.w - a.w);
+  let top = [found[0]];
+  if (C.dual_torch && found.length >= 2 && found[1].w >= found[0].w * 0.14 && Math.hypot(found[1].x - found[0].x, found[1].y - found[0].y) > 0.08) {
+    top.push(found[1]);
+  }
+
+  // Keep blob identity stable across frames when 2 torches are present (nearest-neighbor match)
+  if (top.length === 2 && prevBlobs.length >= 2) {
+    const keepCost = Math.hypot(top[0].x - prevBlobs[0].x, top[0].y - prevBlobs[0].y)
+                   + Math.hypot(top[1].x - prevBlobs[1].x, top[1].y - prevBlobs[1].y);
+    const swapCost = Math.hypot(top[1].x - prevBlobs[0].x, top[1].y - prevBlobs[0].y)
+                   + Math.hypot(top[0].x - prevBlobs[1].x, top[0].y - prevBlobs[1].y);
+    if (swapCost + 0.02 < keepCost) top = [top[1], top[0]];
+  }
+  prevBlobs = top;
+
+  const clean = top.map(b => ({ x:b.x, y:b.y, p:b.p, a:b.a, h:b.h }));
+  const b0 = clean[0];
+  return { f:1, x:b0.x, y:b0.y, p:b0.p, a:b0.a, h:b0.h, blobs:clean };
+}
+
+let lastT = 0, fpsCount = 0, fpsWindow = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  // Target steady 60 fps (14 ms guard keeps 120Hz ProMotion iPhones at clean 60fps)
+  if (!stream || video.readyState < 2 || t - lastT < 14) return;
+  lastT = t;
+  fpsCount++;
+  if (t - fpsWindow >= 1000) {
+    $("fps").textContent = fpsCount + " fps";
+    fpsCount = 0;
+    fpsWindow = t;
+  }
+
+  if (calibFrames > 0) {
+    readPixels();
+    for (let i = 0; i < NPIX; i++) if (LUMA[i] > bg[i]) bg[i] = LUMA[i];
+    if (--calibFrames === 0) {
+      // Small safety headroom so sensor noise never false-triggers
+      for (let i = 0; i < NPIX; i++) bg[i] = Math.min(255, bg[i] + 5);
+      say("Room light learned.");
+    }
+    if (!localStealth) draw(null);
+    return;
+  }
+
+  if (natureStream) {
+    sendNatureFrame(t);
+    if (!localStealth) draw(null);
+    return;
+  }
+
+  const d = detect();
+  sendLight({ t:"light", f:d.f, x:d.x, y:d.y, p:Math.round(d.p), a:d.a, h:d.h, blobs:d.blobs });
+  if (localStealth) {
+    $("stealthDot").classList.toggle("lit", !!d.f);
+  } else {
+    draw(d.f ? d : null);
+  }
+}
+
+function draw(d) {
+  const W = view.width, H = view.height;
+  vctx.save();
+  if (C.flip_x) { vctx.translate(W, 0); vctx.scale(-1, 1); }
+  if (C.flip_y) { vctx.translate(0, H); vctx.scale(1, -1); }
+  vctx.drawImage(video, 0, 0, W, H);
+  vctx.restore();
+  vctx.fillStyle = "rgba(0,0,0,0.32)"; vctx.fillRect(0, 0, W, H);
+
+  // Draw lamp ignore masks
+  if (masks.length) {
+    vctx.save();
+    vctx.strokeStyle = "rgba(248,113,113,0.85)";
+    vctx.fillStyle = "rgba(248,113,113,0.16)";
+    vctx.lineWidth = 2;
+    vctx.setLineDash([5, 4]);
+    for (const m of masks) {
+      const mx = (C.flip_x ? 1 - m.x : m.x) * W;
+      const my = (C.flip_y ? 1 - m.y : m.y) * H;
+      const mr = m.r * W;
+      vctx.beginPath(); vctx.arc(mx, my, mr, 0, Math.PI * 2); vctx.fill(); vctx.stroke();
+    }
+    vctx.restore();
+  }
+
+  if (d && d.blobs) {
+    d.blobs.forEach((b, i) => {
+      const r = Math.max(16, Math.min(90, Math.sqrt(b.a) * W * 0.7));
+      vctx.beginPath();
+      vctx.arc(b.x * W, b.y * H, r, 0, Math.PI * 2);
+      vctx.strokeStyle = i === 0 ? "#ffd23f" : "#38bdf8";
+      vctx.lineWidth = 4;
+      vctx.stroke();
+    });
+  }
+}
+
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) say("Open this via the https:// address the Mac shows (camera needs HTTPS).");
+connect();
+</script>
+</body>
+</html>

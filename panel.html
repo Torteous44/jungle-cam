@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light Theremin v3 · JIANT FM + Wildlife Control Center</title>
+<style>
+  :root {
+    --bg:#09090e; --card:#13131c; --card2:#1a1a26; --line:#252536; --text:#eeeef5; --dim:#8a8aa3;
+    --hot:#ffd23f; --cyan:#38bdf8; --drone:#a78bfa; --pad:#60a5fa; --sparkle:#ffd23f;
+    --echo:#fb923c; --lead:#4ade80; --perc:#f472b6; --bad:#f87171;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13.5px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:8px; padding:11px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; position:sticky; top:0; background:rgba(9,9,14,0.94); backdrop-filter:blur(10px); z-index:20; }
+  h1 { font-size:15.5px; margin:0 6px 0 0; display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  h1 small { font-size:11px; font-weight:600; color:var(--hot); background:rgba(255,210,63,0.12); padding:2px 7px; border-radius:99px; }
+  .seg { display:flex; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:2px; flex-wrap:wrap; }
+  .seg button { border:0; background:none; color:var(--dim); padding:6px 11px; border-radius:8px; font-weight:600; font-size:12.5px; cursor:pointer; white-space:nowrap; }
+  .seg button.on { background:var(--hot); color:#000; }
+  .seg button[data-mode="nature"].on { background:var(--lead); color:#000; }
+  .btn { border:1px solid var(--line); background:var(--card); color:var(--text); padding:6px 10px; border-radius:8px; cursor:pointer; font-size:12.5px; font-weight:500; white-space:nowrap; }
+  .btn:hover { border-color:var(--hot); }
+  .btn.sm { padding:4px 8px; font-size:11.5px; }
+  .btn.hot { border-color:rgba(255,210,63,0.45); color:var(--hot); }
+  .btn.ok { border-color:rgba(74,222,128,0.45); color:var(--lead); }
+  .btn.warn { color:var(--bad); border-color:rgba(248,113,113,0.35); }
+  .btn.active { background:var(--hot); color:#000; border-color:var(--hot); font-weight:700; }
+  .spacer { flex:1; }
+  .pill { font-size:11.5px; padding:4px 9px; border-radius:99px; background:var(--card); border:1px solid var(--line); color:var(--dim); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .pill.ok { color:var(--lead); } .pill.bad { color:var(--bad); } .pill.warn { color:var(--hot); } .pill.cyan { color:var(--cyan); }
+
+  .presetbar { display:flex; align-items:center; gap:6px; padding:7px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; background:#0d0d14; }
+  .presetbar .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin-right:4px; }
+  .pchip { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:4px 10px; border-radius:99px; cursor:pointer; font-size:12px; }
+  .pchip:hover { border-color:var(--hot); }
+  .pchip.nat { border-color:rgba(74,222,128,0.38); }
+  .pchip.user { border-color:rgba(56,189,248,0.4); }
+  .pchip .del { color:var(--dim); margin-left:3px; font-weight:700; padding:0 2px; }
+  .pchip .del:hover { color:var(--bad); }
+
+  main { display:grid; grid-template-columns: minmax(440px, 1.25fr) minmax(380px, 1fr); gap:16px; padding:16px 18px 40px; align-items:start; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .left { position:sticky; top:66px; }
+  @media (max-width: 980px) { .left { position:static; } }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:13px 15px; margin-bottom:13px; }
+  .card h2 { font-size:11.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:0 0 8px; font-weight:700; display:flex; align-items:center; gap:8px; }
+  .card h2 .sub { text-transform:none; letter-spacing:0; font-weight:500; font-size:11.5px; color:var(--dim); opacity:.85; }
+
+  .macros { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin-bottom:11px; }
+  .macro { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:7px 10px; }
+  .macro .mt { display:flex; justify-content:space-between; font-size:10.5px; font-weight:600; color:var(--dim); margin-bottom:5px; text-transform:uppercase; letter-spacing:.05em; }
+  .macro .mt b { color:var(--hot); font-variant-numeric:tabular-nums; }
+
+  #wallWrap { position:relative; border-radius:11px; overflow:hidden; background:#05050a; aspect-ratio:4/3; }
+  #vidFeed { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+  #vidFeed.show { display:block; }
+  #wall { position:relative; width:100%; height:100%; display:block; cursor:crosshair; touch-action:none; }
+  #badge { position:absolute; top:10px; right:10px; padding:4px 10px; border-radius:99px; background:rgba(255,210,63,0.2); border:1px solid rgba(255,210,63,0.6); color:var(--hot); font-weight:700; font-size:11px; letter-spacing:.08em; opacity:0; transition:opacity .15s; pointer-events:none; backdrop-filter:blur(4px); }
+  #badge.show { opacity:1; }
+  #wallHint { position:absolute; left:10px; top:10px; font-size:11px; color:rgba(255,255,255,0.75); pointer-events:none; background:rgba(5,5,10,0.66); padding:4px 10px; border-radius:99px; backdrop-filter:blur(6px); font-variant-numeric:tabular-nums; }
+
+  .layerBar { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; align-items:center; }
+  .ltog { border:1px solid var(--line); background:#0d0d14; color:var(--dim); font-size:11.5px; padding:4px 9px; border-radius:99px; cursor:pointer; }
+  .ltog.on { background:rgba(74,222,128,0.16); border-color:rgba(74,222,128,0.55); color:var(--lead); font-weight:600; }
+
+  #keys { width:100%; height:52px; display:block; margin-top:8px; border-radius:6px; overflow:hidden; }
+  .legend { display:flex; gap:12px; color:var(--dim); font-size:11.5px; margin-top:6px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+
+  .nowRow { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  #chordSym { font-size:25px; font-weight:800; color:var(--hot); line-height:1.1; }
+  #chordRoman { font-size:13.5px; font-weight:700; color:var(--cyan); }
+  #chordNotes { font-size:12.5px; color:var(--dim); font-variant-numeric:tabular-nums; }
+
+  .meters { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin-top:9px; }
+  .meter { background:#0c0c13; border:1px solid var(--line); border-radius:8px; padding:6px 8px; }
+  .meter .ml { display:flex; justify-content:space-between; font-size:10.5px; color:var(--dim); margin-bottom:4px; font-variant-numeric:tabular-nums; }
+  .bar { height:5px; border-radius:99px; background:#1e1e2c; overflow:hidden; position:relative; }
+  .bar > i { display:block; height:100%; background:var(--hot); width:0%; transition:width .06s linear; }
+  .bar > i.tail { position:absolute; top:0; left:0; background:rgba(251,146,60,0.45); }
+
+  .ccBars { display:grid; grid-template-columns: repeat(6, 1fr); gap:6px; margin-top:8px; }
+  .ccb { background:#0c0c13; border:1px solid var(--line); border-radius:7px; padding:5px 6px; text-align:center; }
+  .ccb .t { font-size:10px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ccb .n { font-size:11px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; margin:2px 0; }
+
+  /* Vision Control Center Dashboard */
+  .ccGrid { display:grid; grid-template-columns: 112px 1fr 1fr; gap:10px; align-items:stretch; }
+  @media (max-width: 640px) { .ccGrid { grid-template-columns: 1fr; } }
+  .ccPanel { background:#0c0c13; border:1px solid var(--line); border-radius:10px; padding:8px 10px; display:flex; flex-direction:column; gap:5px; }
+  .ccPanel .k { font-size:10px; text-transform:uppercase; letter-spacing:.07em; color:var(--dim); font-weight:700; }
+  #windDial { display:block; margin:2px auto; }
+  .swatchRow { display:flex; align-items:center; gap:8px; }
+  #colorSwatch { width:26px; height:26px; border-radius:7px; border:1px solid rgba(255,255,255,0.2); flex:none; background:#556655; }
+  .kv { display:flex; justify-content:space-between; font-size:11.5px; color:var(--dim); font-variant-numeric:tabular-nums; }
+  .kv b { color:var(--text); font-weight:600; }
+
+  .radar { display:flex; gap:7px; flex-wrap:wrap; margin-top:9px; }
+  .creatureCard { background:#0e121a; border:1px solid rgba(255,210,63,0.45); border-radius:9px; padding:6px 10px; font-size:11.5px; display:flex; flex-direction:column; gap:3px; min-width:140px; }
+  .creatureCard.bird { border-color:rgba(56,189,248,0.55); }
+  .creatureCard.occluded { border-style:dashed; opacity:0.65; }
+  .creatureCard .top { display:flex; justify-content:space-between; gap:8px; font-weight:700; }
+  .creatureCard .meta { color:var(--dim); font-size:10.5px; font-variant-numeric:tabular-nums; }
+
+  .causeFeed { margin-top:9px; background:#0a0a11; border:1px solid var(--line); border-radius:9px; padding:7px 9px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11px; max-height:112px; overflow-y:auto; }
+  .causeRow { display:flex; gap:8px; padding:2px 0; color:#cfd2e3; }
+  .causeRow .tm { color:var(--dim); flex:none; }
+  .causeRow.wildlife { color:var(--hot); }
+  .causeRow.bird { color:var(--cyan); }
+  .causeRow.micro { color:var(--lead); }
+  .causeRow.wind, .causeRow.canopy { color:#a5b4fc; }
+  .causeRow.mask { color:#fca5a5; }
+  .causeRow.pan { color:#fdba74; }
+
+  .f { display:grid; grid-template-columns: 150px 1fr 54px; align-items:center; gap:9px; padding:5px 0; border-top:1px solid var(--line); }
+  .f:first-of-type { border-top:0; }
+  .f .v { text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; font-size:12.5px; }
+  .f select, .modRow select { background:#0c0c13; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:5px 6px; font-size:12.5px; width:100%; }
+  input[type=range] { width:100%; accent-color:var(--hot); margin:0; cursor:pointer; }
+  .tog { position:relative; width:38px; height:20px; appearance:none; background:#2a2a3a; border-radius:99px; cursor:pointer; transition:.15s; flex:none; }
+  .tog:checked { background:var(--hot); }
+  .tog::after { content:""; position:absolute; top:2.5px; left:2.5px; width:15px; height:15px; border-radius:50%; background:#fff; transition:.15s; }
+  .tog:checked::after { left:20px; }
+  h2 .tog { margin-left:auto; }
+  .hint { color:var(--dim); font-size:11.5px; margin:3px 0 3px; line-height:1.4; }
+  .recipe { background:#0d0d16; border:1px solid rgba(56,189,248,0.28); border-radius:9px; padding:9px 11px; font-size:12px; color:#c8d3e8; margin-top:8px; line-height:1.5; }
+  .recipe b { color:var(--cyan); }
+
+  .modRow { display:grid; grid-template-columns: 36px 1.05fr 1.35fr 0.9fr 56px 56px 26px 54px; gap:5px; align-items:center; padding:6px 0; border-top:1px solid var(--line); font-size:11.5px; }
+  .modRow:first-of-type { border-top:0; }
+  .modRow input[type=number] { width:100%; background:#0c0c13; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px; font-size:12px; text-align:center; }
+  .modHead { display:grid; grid-template-columns: 36px 1.05fr 1.35fr 0.9fr 56px 56px 26px 54px; gap:5px; font-size:10px; text-transform:uppercase; color:var(--dim); letter-spacing:.05em; padding-bottom:4px; }
+  @media (max-width: 1200px) { .modRow, .modHead { grid-template-columns: 34px 1fr 1.2fr 0.8fr 46px 46px 24px 48px; } }
+
+  #qr { display:flex; gap:12px; align-items:center; }
+  #qr svg { width:102px; height:102px; background:#fff; border-radius:8px; padding:4px; flex:none; }
+  #qr code { color:var(--hot); font-size:12.5px; word-break:break-all; }
+  .row { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔦 Light Theremin <small>v3 · JIANT + Wildlife CV</small></h1>
+  <div class="seg" id="modeSeg">
+    <button data-mode="ambient">Ambient++</button>
+    <button data-mode="harp">Light Harp</button>
+    <button data-mode="arp">Groove Arp</button>
+    <button data-mode="theremin">Theremin++</button>
+    <button data-mode="nature">🌿 Nature CV</button>
+  </div>
+  <button class="btn hot" id="tapBtn" title="Tap tempo (Space)">Tap · <span id="bpmDisp">96</span> BPM</button>
+  <div class="spacer"></div>
+  <span class="pill" id="voicesPill">Voices: 0/8</span>
+  <span class="pill" id="midi">MIDI: …</span>
+  <span class="pill bad" id="phone">Phone: offline</span>
+  <button class="btn" id="muteBtn" title="Mute audio while keeping CV running (M)">🔊 Live</button>
+  <button class="btn warn" id="panic" title="Stop all notes (Esc)">■ Stop</button>
+</header>
+
+<div class="presetbar">
+  <span class="lbl">Presets</span>
+  <div class="row" id="presets"></div>
+  <div class="spacer"></div>
+  <button class="btn sm hot" id="savePreset">+ Save preset</button>
+</div>
+
+<main>
+  <section class="left">
+    <div class="card">
+      <div class="macros">
+        <div class="macro"><div class="mt"><span>Reactivity</span><b id="mv_macro_react">55%</b></div><input type="range" id="m_macro_react" min="0" max="1" step="0.01"></div>
+        <div class="macro"><div class="mt"><span>Lushness</span><b id="mv_macro_lush">55%</b></div><input type="range" id="m_macro_lush" min="0" max="1" step="0.01"></div>
+        <div class="macro"><div class="mt"><span>Motion</span><b id="mv_macro_motion">55%</b></div><input type="range" id="m_macro_motion" min="0" max="1" step="0.01"></div>
+        <div class="macro"><div class="mt"><span>Space</span><b id="mv_macro_space">55%</b></div><input type="range" id="m_macro_space" min="0" max="1" step="0.01"></div>
+      </div>
+
+      <div id="wallWrap">
+        <img id="vidFeed" alt="Live camera viewfinder">
+        <canvas id="wall" width="960" height="720"></canvas>
+        <div id="wallHint">Drag to play · Scroll = Beam Z · Shift = 2nd torch</div>
+        <div id="badge">WHIP</div>
+      </div>
+
+      <div class="layerBar hidden" id="layerBar">
+        <span style="font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin-right:2px">CV Layers:</span>
+        <button class="ltog on" data-layer="boxes">Wildlife Boxes (MDV6)</button>
+        <button class="ltog on" data-layer="flow">Wind Flow 12×9</button>
+        <button class="ltog" data-layer="heatmap">Dual-Diff Heatmap</button>
+        <button class="ltog on" data-layer="strata">Strata &amp; Chords</button>
+        <button class="ltog" data-layer="canopy">Canopy Scanline</button>
+        <div class="spacer"></div>
+        <button class="btn sm ok" id="windCalibBtn">Learn Wind (4s)</button>
+      </div>
+
+      <canvas id="keys" width="960" height="52"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--drone)"></i>drone/bass</span>
+        <span><i style="background:var(--pad)"></i>pad</span>
+        <span><i style="background:var(--sparkle)"></i>sparkle/harp/bird</span>
+        <span><i style="background:var(--echo)"></i>shimmer</span>
+        <span><i style="background:var(--lead)"></i>lead</span>
+        <span><i style="background:var(--perc)"></i>drum-x</span>
+      </div>
+    </div>
+
+    <!-- Live Vision Control Center Dashboard (Nature CV Mode) -->
+    <div class="card hidden" id="visionCenter">
+      <h2>
+        🌿 Wildlife Vision Control Center
+        <span class="pill" id="camStatePill">IDLE</span>
+        <span class="pill cyan" id="mlPill">MDV6: …</span>
+        <span class="pill hidden" id="jrnPill">REC</span>
+      </h2>
+      <div class="ccGrid">
+        <div class="ccPanel" style="align-items:center">
+          <div class="k">Wind Vector</div>
+          <canvas id="windDial" width="68" height="68"></canvas>
+          <div class="kv" style="width:100%"><span>Coh</span><b id="vCoh">0%</b></div>
+        </div>
+        <div class="ccPanel">
+          <div class="k">Bush Light &amp; Mood</div>
+          <div class="swatchRow">
+            <div id="colorSwatch"></div>
+            <div style="flex:1">
+              <div class="kv"><span>Warmth</span><b id="vWarm">50%</b></div>
+              <div class="bar"><i id="bWarm" style="background:linear-gradient(90deg,#60a5fa,#ffd23f,#fb923c)"></i></div>
+            </div>
+          </div>
+          <div class="kv"><span>Cloud Luma</span><b id="vLuma">50%</b></div>
+          <div class="kv"><span>Foliage Texture</span><b id="vEdge">30%</b></div>
+        </div>
+        <div class="ccPanel">
+          <div class="k">Models &amp; Pan-Guard</div>
+          <div class="kv"><span>OpenCV / ML</span><b id="vFps">0 / 0 fps</b></div>
+          <div class="kv"><span>Inference</span><b id="vLat">— ms</b></div>
+          <div class="kv"><span>Cam Shake</span><b id="vPan">0.0 / 1.6</b></div>
+          <div class="bar"><i id="bPan" style="background:var(--cyan)"></i></div>
+        </div>
+      </div>
+
+      <div class="radar" id="radar">
+        <span class="hint">Scanning landscape — listening to wind, light &amp; ripples…</span>
+      </div>
+      <div class="causeFeed" id="causeFeed">
+        <div class="causeRow"><span class="tm">--:--:--</span><span>Waiting for camera frames…</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="nowRow">
+        <span id="chordSym">—</span>
+        <span id="chordRoman"></span>
+        <span id="chordNotes"></span>
+      </div>
+      <div class="hint" id="howto"></div>
+      <div class="meters">
+        <div class="meter"><div class="ml"><span>Motion / Wind</span><span id="mSpd">0.0</span></div><div class="bar"><i id="bSpd"></i></div></div>
+        <div class="meter"><div class="ml"><span>Beam Z / Luma</span><span id="mZ">0%</span></div><div class="bar"><i id="bZ" style="background:var(--cyan)"></i></div></div>
+        <div class="meter"><div class="ml"><span>JIANT Voices</span><span id="mVox">0/8</span></div><div class="bar"><i id="bVoxTail" class="tail"></i><i id="bVox" style="background:var(--lead)"></i></div></div>
+      </div>
+      <div class="ccBars" id="ccBars"></div>
+    </div>
+
+    <div class="card">
+      <h2>Phone camera <span class="sub">Torch tracker or Hotspot nature viewfinder</span></h2>
+      <div id="qr"></div>
+    </div>
+  </section>
+
+  <section id="controls"></section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+const SCALE_LABEL = {
+  lydian:"Lydian (dreamy)", dorian:"Dorian (warm minor)", major:"Major", minor:"Natural minor",
+  majpent:"Major pentatonic", minpent:"Minor pentatonic", mixolydian:"Mixolydian",
+  phrygian:"Phrygian (dark exotic)", harmonic_min:"Harmonic minor", blues:"Blues",
+  hirajoshi:"Hirajoshi (Japanese)", insen:"In-sen (dark Japanese)", chromatic:"Chromatic",
+};
+const PROG_LABEL = {
+  lydian_dream:"Lydian Dream (cinematic)", blade_runner:"Blade Runner Noir",
+  ghibli:"Ghibli / Nostalgic", cinematic_dark:"Cinematic Dark (Jon Hopkins)",
+  japanese_mist:"Japanese Mist (Sakamoto)", neo_soul:"Neo-Soul Floating",
+  diatonic:"Diatonic (follow Scale)",
+};
+const VOICING_LABEL = { spread:"Spread / Drop-2 (airy)", lush:"Lush 7th & 9th", quartal:"Quartal (4ths & 5ths)", triad:"Pure Triad" };
+const ARP_PAT_LABEL = { euclid:"Euclidean Pulse (Y = density)", up:"Up", down:"Down", updown:"Up-Down", converge:"Converge", motif:"Turing Motif" };
+const NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const CHOICE_LABEL = {
+  scale: SCALE_LABEL, progression: PROG_LABEL, voicing: VOICING_LABEL, arp_pattern: ARP_PAT_LABEL,
+  facing: { environment:"Back camera", user:"Front camera" },
+  echo_sync: { free:"Free (seconds)", "1/4":"1/4 note", "1/8":"1/8 note", "1/8d":"Dotted 1/8 (dub)", "1/16":"1/16 note", "1/8t":"1/8 triplet" },
+  nature_submode: { wildlife:"Wildlife + Ecology (MegaDetector)", canopy:"Canopy Harp (walk under trees)", ecology:"Pure Ecology (wind & ripples, no ML)" },
+  nature_model: { c:"MDV6-yolov10-c (2.3M · fast & cool)", e:"MDV6-yolov10-e (29M · max recall)" },
+  audio_profile: { aux:"Aux Speaker / Headphones (full sub)", speaker:"FM-1 Pocket Speaker (warm lifted bass)" },
+};
+const NATURE_PRESETS = new Set(["Savanna Gold","Waterhole Mist","Canopy Harp","Bush Nocturne"]);
+
+const GROUPS = [
+  ["🌿 Nature & Wildlife CV", null, ["nature"], [
+    ["nature_submode","CV Sub-Mode", "Wildlife uses MegaDetector + wind/ripples; Canopy turns overhead trees into a walking harp."],
+    ["__cams",""],
+    ["nature_ml","Enable MegaDetector ML", "Spots camouflaged bush animals & masks out people/vehicles."],
+    ["nature_model","MegaDetector model", "Switch live between ultra-cool 2.3M and high-recall 29M offline models."],
+    ["nature_conf","Detection confidence"],
+    ["nature_space","Sparseness / Silence", "Higher = calmer, more breathing space for real bush sounds."],
+    ["nature_pan_thresh","Pan-Guard threshold", "Automatically pauses triggers while swinging camera to a new subject."],
+    ["nature_auto_mood","Auto-mood from light", "Gently shifts chords from bright midday → golden hour → dusk."],
+    ["field_journal","Record Field Journal", "Saves soundtrack.mid + high-confidence wildlife snapshots into ./journals/."],
+    ["__natActions",""],
+  ]],
+  ["Harmony & Key", null, ["ambient","harp","arp","theremin","nature"], [
+    ["progression","Progression", "Curated cinematic chords (or Diatonic to follow Scale)."],
+    ["root","Root"], ["scale","Scale"], ["voicing","Voicing"],
+    ["y_tension","Height = chord extensions"],
+  ]],
+  ["Clock & Gestures", null, ["ambient","harp","arp","theremin","nature"], [
+    ["bpm","Tempo (BPM)"], ["quantize","Groove quantize"],
+    ["midi_clock","MIDI Clock → JIANT", "Locks JIANT's onboard Delay & LFOs to BPM (zero extra voices!)."],
+    ["whip_enable","Whip / slash sweeps"], ["flash_accent","Flash onset accent"],
+    ["still_at","Stillness / Presence → AT", "Swells JIANT's Aftertouch MOD matrix on steady light or frozen wildlife."],
+    ["whip_drive","Whip → JIANT Drive"], ["dual_torch","Dual-Torch tracking"],
+  ]],
+  ["Light Harp", null, ["harp","nature"], [
+    ["harp_strings","Number of strings"], ["harp_oct","Low octave"],
+    ["harp_chord_only","Lock to chord tones"], ["harp_len","String ring (s)"],
+  ]],
+  ["Groove Arp / Pulse", null, ["arp"], [
+    ["arp_pattern","Pattern"], ["arp_subdiv","Rate"], ["arp_oct_span","Octave span"],
+    ["arp_gate","Gate length"], ["arp_perc","Track 5 DRUM-X pulse"],
+  ]],
+  ["Drone / Bass", "drone", ["ambient","harp","arp","nature"], [
+    ["drone_follow","Follow chord root"], ["drone_oct","Octave"],
+    ["drone_fifth","Add fifth (2nd voice)"], ["drone_vel","Loudness"], ["drone_refresh","Re-strike every (s)"],
+  ]],
+  ["Pads / Chords", "pad", ["ambient","harp","arp","nature"], [
+    ["chord_zones","Chord zones"], ["pad_size","Notes per chord"], ["pad_oct","Octave"],
+    ["pad_vel","Loudness"], ["pad_strum","Strum (s)"], ["chord_hold","Chord dwell (s)"],
+    ["pad_release","Hold after off / departure (s)"], ["pad_refresh","Re-strike every (s)"],
+  ]],
+  ["Sparkles & Motifs", "sparkle", ["ambient","nature"], [
+    ["distance_pluck","Move-to-pluck feel"], ["motif_lock","Turing motif lock"],
+    ["sparkle_rate","Breathing rate (/s)"], ["motion_boost","Movement boost"],
+    ["sparkle_oct","Octave"], ["y_register","Height = register"],
+    ["sparkle_len","Note length (s)"], ["sparkle_vel","Loudness"],
+  ]],
+  ["Echo & Shimmer", "echo", ["ambient","harp","arp","nature"], [
+    ["echo_sync","Delay sync"], ["echo_time","Free delay (s)"],
+    ["echo_repeats","Shimmer repeats"], ["echo_fb","Feedback"], ["shimmer","Shimmer chance"],
+  ]],
+  ["Theremin++", null, ["theremin"], [
+    ["th_oct","Low octave"], ["th_range","Range (octaves)"],
+    ["th_slide","Fretless slide (bend)"], ["th_magnet","Scale magnet"],
+    ["th_vibrato","Hand-wiggle vibrato"], ["th_harmony","Y-height harmony duet"],
+    ["legato","Legato"], ["bright_vel","Brightness = velocity"], ["bend_range","Bend range"],
+  ]],
+  ["JIANT FM CC Matrix", null, ["ambient","harp","arp","theremin","nature"], [["__mods",""]]],
+  ["JIANT FM Output & Field Rig", null, ["ambient","harp","arp","theremin","nature"], [
+    ["__ports",""],
+    ["audio_profile","Audio output voicing", "Pocket Speaker lifts bass an octave so it projects cleanly from FM-1's tiny speaker."],
+    ["fm1_remote","FM-1 Backpack Remote (MIDI In)", "Control your backpack Mac straight from FM-1 keys (Track 6: C=Mute, D=Vibe, E=Wind, F=Spk/Aux)."],
+    ["fm1_remote_ch","Remote MIDI channel"],
+    ["multitrack","JIANT Multi-Track (Ch 1–5)"],
+    ["channel","Single-track channel"],
+    ["ch_drone","Trk: Drone / Bass ch"], ["ch_pad","Trk: Pad / Chords ch"],
+    ["ch_sparkle","Trk: Sparkle / Bird / Harp ch"], ["ch_lead","Trk: Lead ch"], ["ch_perc","Trk: DRUM-X ch"],
+    ["max_voices","JIANT voice cap"], ["release_tail","Release-tail reserve (s)"],
+    ["__recipe",""],
+  ]],
+  ["Torch Camera Tracking", null, ["ambient","harp","arp","theremin"], [
+    ["thresh","Sensitivity"], ["smooth","One-Euro smoothing"], ["hyst","Zone stickiness"],
+    ["flip_x","Flip left/right"], ["flip_y","Flip up/down"], ["facing","Phone camera"],
+    ["stealth","Phone Stealth (dark screen)"], ["__calib",""],
+  ]],
+];
+
+let S = {}, SPEC = {}, JIANT_DESTS = [], MOD_SOURCES = [], MOD_TARGETS = [];
+let FACTORY_PRESETS = [], USER_PRESETS = [], PORTS = [], PORT1 = "", PORT2 = "", CAMERAS = [];
+let ws = null, inputs = {};
+const LAYERS = { boxes:true, flow:true, heatmap:false, strata:true, canopy:false };
+
+document.querySelectorAll("#layerBar .ltog").forEach(btn => {
+  btn.onclick = () => {
+    const k = btn.dataset.layer;
+    LAYERS[k] = !LAYERS[k];
+    btn.classList.toggle("on", LAYERS[k]);
+    if (k === "heatmap") send({ t:"set_heatmap", on:LAYERS.heatmap });
+  };
+});
+$("windCalibBtn").onclick = () => send({ t:"learn_wind" });
+$("muteBtn").onclick = () => send({ t:"toggle_mute" });
+
+function fmt(k, v) {
+  const sp = SPEC[k]; if (!sp) return v;
+  if (k === "root") return NAMES[v];
+  if (k === "bpm") return Math.round(v);
+  if (sp[0] === "float") return (+v).toFixed(2);
+  return v;
+}
+
+function control(k) {
+  const sp = SPEC[k]; let el;
+  if (sp[0] === "bool") { el = document.createElement("input"); el.type = "checkbox"; el.className = "tog"; }
+  else if (sp[0] === "choice") {
+    el = document.createElement("select");
+    for (const o of sp[1]) {
+      const op = document.createElement("option"); op.value = o;
+      op.textContent = CHOICE_LABEL[k]?.[o] || o;
+      el.appendChild(op);
+    }
+  } else {
+    el = document.createElement("input"); el.type = "range"; el.min = sp[1]; el.max = sp[2];
+    el.step = sp[0] === "int" ? 1 : (k === "bpm" ? 1 : ((sp[2] - sp[1]) <= 1 ? 0.01 : 0.05));
+  }
+  el.addEventListener("input", () => {
+    const v = el.type === "checkbox" ? el.checked : (el.tagName === "SELECT" ? el.value : +el.value);
+    S[k] = v; refreshValue(k); send({ t:"set", k, v });
+    if (k === "multitrack" || k === "echo_sync" || k === "nature_submode") applyMode();
+  });
+  inputs[k] = el;
+  return el;
+}
+
+function refreshValue(k) {
+  const el = inputs[k]; if (el) {
+    if (el.type === "checkbox") el.checked = !!S[k];
+    else if (document.activeElement !== el) el.value = S[k];
+  }
+  const v = $("v_" + k); if (v) v.textContent = fmt(k, S[k]);
+  if (k === "bpm") $("bpmDisp").textContent = Math.round(S.bpm || 96);
+  if (k.startsWith("macro_")) {
+    const m = $("m_" + k), mv = $("mv_" + k);
+    if (m && document.activeElement !== m) m.value = S[k];
+    if (mv) mv.textContent = Math.round((S[k] ?? 0.5) * 100) + "%";
+  }
+}
+
+["macro_react","macro_lush","macro_motion","macro_space"].forEach(k => {
+  const el = $("m_" + k);
+  el.addEventListener("input", () => {
+    S[k] = +el.value;
+    $("mv_" + k).textContent = Math.round(S[k] * 100) + "%";
+    send({ t:"set", k, v:S[k] });
+  });
+});
+
+function renderPresets() {
+  const box = $("presets"); box.innerHTML = "";
+  FACTORY_PRESETS.forEach((p, idx) => {
+    const b = document.createElement("button");
+    b.className = "pchip" + (NATURE_PRESETS.has(p) ? " nat" : "");
+    const num = idx < 9 ? `<span style="color:var(--dim);font-size:10.5px">${idx + 1}</span> ` : "";
+    b.innerHTML = num + (NATURE_PRESETS.has(p) ? "🌿 " : "") + p;
+    b.onclick = () => send({ t:"preset", name:p });
+    box.appendChild(b);
+  });
+  USER_PRESETS.forEach(p => {
+    const b = document.createElement("span"); b.className = "pchip user";
+    const nm = document.createElement("span"); nm.textContent = p;
+    const dl = document.createElement("span"); dl.className = "del"; dl.title = "Delete preset"; dl.textContent = "×";
+    nm.onclick = () => send({ t:"preset", name:p });
+    dl.onclick = ev => { ev.stopPropagation(); send({ t:"del_preset", name:p }); };
+    b.append(nm, dl);
+    box.appendChild(b);
+  });
+}
+
+function renderCameras(container) {
+  container.innerHTML = "";
+  const row = document.createElement("label"); row.className = "f";
+  const l = document.createElement("span"); l.textContent = "Camera source";
+  const sel = document.createElement("select");
+  const opts = [["auto","Auto (prefer iPhone Continuity USB-C)"]];
+  CAMERAS.forEach(c => opts.push([c.id, c.label]));
+  if (!CAMERAS.some(c => c.id === "cam:0")) opts.push(["cam:0","Camera 0"]);
+  if (!CAMERAS.some(c => c.id === "cam:1")) opts.push(["cam:1","Camera 1"]);
+  opts.push(["phone","iPhone Hotspot Stream (Safari Nature mode)"]);
+  opts.forEach(([v, txt]) => { const o = document.createElement("option"); o.value = v; o.textContent = txt; sel.appendChild(o); });
+  sel.value = S.nature_cam || "auto";
+  sel.onchange = () => { S.nature_cam = sel.value; send({ t:"set", k:"nature_cam", v:sel.value }); };
+  const btn = document.createElement("button"); btn.className = "btn sm"; btn.textContent = "↻"; btn.title = "Scan macOS / Continuity cameras";
+  btn.onclick = ev => { ev.preventDefault(); send({ t:"refresh_cams" }); };
+  row.append(l, sel, btn);
+  container.appendChild(row);
+}
+
+function renderModMatrix(container) {
+  container.innerHTML = "";
+  const head = document.createElement("div"); head.className = "modHead";
+  head.innerHTML = "<span>On</span><span>Source</span><span>JIANT Destination</span><span>Target</span><span>Min</span><span>Max</span><span>Inv</span><span>Test</span>";
+  container.appendChild(head);
+  (S.mods || []).forEach((m, idx) => {
+    const row = document.createElement("div"); row.className = "modRow";
+    const en = document.createElement("input"); en.type = "checkbox"; en.className = "tog"; en.checked = !!m.en;
+    const src = document.createElement("select");
+    MOD_SOURCES.forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = l; src.appendChild(o); });
+    src.value = m.src;
+    const dst = document.createElement("select");
+    JIANT_DESTS.forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = l; dst.appendChild(o); });
+    if (!JIANT_DESTS.some(([v]) => v === m.dst)) { const o = document.createElement("option"); o.value = m.dst; o.textContent = m.dst; dst.appendChild(o); }
+    dst.value = m.dst;
+    const tgt = document.createElement("select");
+    MOD_TARGETS.forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = l; tgt.appendChild(o); });
+    tgt.value = m.target;
+    const lo = document.createElement("input"); lo.type = "number"; lo.min = 0; lo.max = 127; lo.value = m.lo;
+    const hi = document.createElement("input"); hi.type = "number"; hi.min = 0; hi.max = 127; hi.value = m.hi;
+    const inv = document.createElement("input"); inv.type = "checkbox"; inv.checked = !!m.inv; inv.title = "Invert range";
+    const swp = document.createElement("button"); swp.className = "btn sm"; swp.textContent = "Sweep";
+    const push = () => send({ t:"set_mod", idx, mod:{ en:en.checked, src:src.value, dst:dst.value, target:tgt.value, lo:+lo.value, hi:+hi.value, inv:inv.checked } });
+    en.onchange = src.onchange = dst.onchange = tgt.onchange = lo.onchange = hi.onchange = inv.onchange = push;
+    swp.onclick = () => send({ t:"sweep_mod", idx });
+    row.append(en, src, dst, tgt, lo, hi, inv, swp);
+    container.appendChild(row);
+  });
+  const foot = document.createElement("div"); foot.className = "row"; foot.style.marginTop = "8px";
+  const rst = document.createElement("button"); rst.className = "btn sm"; rst.textContent = "Reset JIANT FM defaults";
+  rst.onclick = () => send({ t:"reset_mods" });
+  const hint = document.createElement("span"); hint.className = "hint";
+  hint.textContent = "Tip: Click Sweep while JIANT's MENU → CONTROL → LEARN is active.";
+  foot.append(rst, hint);
+  container.appendChild(foot);
+}
+
+function renderPorts(container) {
+  container.innerHTML = "";
+  const makeSel = (label, cur, allowNone, secondary) => {
+    const row = document.createElement("label"); row.className = "f";
+    const l = document.createElement("span"); l.textContent = label;
+    const sel = document.createElement("select");
+    if (allowNone) { const o = document.createElement("option"); o.value = ""; o.textContent = "Off"; sel.appendChild(o); }
+    PORTS.forEach(p => { const o = document.createElement("option"); o.value = p; o.textContent = p; sel.appendChild(o); });
+    if (cur && !PORTS.includes(cur)) { const o = document.createElement("option"); o.value = cur; o.textContent = cur; sel.appendChild(o); }
+    sel.value = cur || "";
+    sel.onchange = () => send({ t:"midi_port", name:sel.value, secondary });
+    const btn = document.createElement("button"); btn.className = "btn sm"; btn.textContent = secondary ? "" : "↻";
+    if (secondary) btn.style.visibility = "hidden";
+    btn.title = "Refresh MIDI ports"; btn.onclick = ev => { ev.preventDefault(); send({ t:"refresh_ports" }); };
+    row.append(l, sel, btn);
+    return row;
+  };
+  container.append(makeSel("Primary MIDI", PORT1, false, false), makeSel("2nd MIDI (DAW/IAC)", PORT2, true, true));
+}
+
+function build() {
+  const root = $("controls"); root.innerHTML = ""; inputs = {};
+  for (const [title, tog, modes, fields] of GROUPS) {
+    const card = document.createElement("div"); card.className = "card"; card.dataset.modes = modes.join(",");
+    const h = document.createElement("h2"); h.textContent = title;
+    if (tog) h.appendChild(control(tog));
+    card.appendChild(h);
+    for (const [k, label, hint] of fields) {
+      if (k === "__cams") {
+        const box = document.createElement("div"); box.id = "camBox"; card.appendChild(box); renderCameras(box); continue;
+      }
+      if (k === "__natActions") {
+        const r = document.createElement("div"); r.className = "row"; r.style.marginTop = "8px";
+        r.innerHTML = '<button class="btn ok" id="learnWind2">Learn ambient wind (4s)</button><button class="btn" id="scanCams">Scan cameras</button>';
+        card.appendChild(r);
+        const rec = document.createElement("div"); rec.className = "recipe";
+        rec.innerHTML = "<b>M2 Air Backpack Field Tip:</b><br>• Plug iPhone → USB-C Port 1 (Continuity Camera, locked screen) and FM-1 → USB-C Port 2.<br>• Before zipping lid: <code>sudo pmset -b disablesleep 1</code> (run <code>0</code> after your walk!).<br>• Select <b>Track 6</b> on FM-1 to remote-control: <b>C</b>=Mute · <b>D</b>=Next Vibe · <b>E</b>=Learn Wind · <b>F</b>=Speaker/Aux.";
+        card.appendChild(rec);
+        continue;
+      }
+      if (k === "__mods") {
+        const box = document.createElement("div"); box.id = "modMatrix"; card.appendChild(box); renderModMatrix(box); continue;
+      }
+      if (k === "__ports") {
+        const box = document.createElement("div"); box.id = "portBox"; card.appendChild(box); renderPorts(box); continue;
+      }
+      if (k === "__recipe") {
+        const d = document.createElement("div"); d.className = "recipe";
+        d.innerHTML = "<b>JIANT FM Multi-Track Recipe:</b><br>Set <code>MIDI BASE CH = 1</code> → <b>Trk 1:</b> Warm Bass (cap 1) · <b>Trk 2:</b> Lush Pad (cap 3, Reverb high) · <b>Trk 3:</b> FM Bell/Flute/Harp (cap 3, Delay+Reverb) · <b>Trk 4:</b> Lead (cap 2) · <b>Trk 5:</b> DRUM-X.";
+        card.appendChild(d); continue;
+      }
+      if (k === "__calib") {
+        const r = document.createElement("div"); r.className = "row"; r.style.marginTop = "8px";
+        r.innerHTML = '<button class="btn hot" id="learn">Learn room light (torch off)</button><button class="btn" id="clear">Clear bg</button><button class="btn" id="clearMasks">Clear lamp masks</button>';
+        card.appendChild(r); continue;
+      }
+      if (!SPEC[k]) continue;
+      const row = document.createElement("label"); row.className = "f"; row.dataset.key = k;
+      const l = document.createElement("span"); l.textContent = label;
+      const v = document.createElement("span"); v.className = "v"; v.id = "v_" + k;
+      row.append(l, control(k), v);
+      card.appendChild(row);
+      if (hint) { const p = document.createElement("div"); p.className = "hint"; p.textContent = hint; card.appendChild(p); }
+    }
+    root.appendChild(card);
+  }
+  if ($("learn")) $("learn").onclick = () => send({ t:"calib", action:"learn" });
+  if ($("clear")) $("clear").onclick = () => send({ t:"calib", action:"clear" });
+  if ($("clearMasks")) $("clearMasks").onclick = () => send({ t:"calib", action:"clear_masks" });
+  if ($("learnWind2")) $("learnWind2").onclick = () => send({ t:"learn_wind" });
+  if ($("scanCams")) $("scanCams").onclick = () => send({ t:"refresh_cams" });
+  Object.keys(inputs).forEach(refreshValue);
+  ["macro_react","macro_lush","macro_motion","macro_space","bpm"].forEach(refreshValue);
+  applyMode();
+}
+
+let vidConnected = false;
+function syncVideoFeed() {
+  const vf = $("vidFeed");
+  const isNat = S.mode === "nature";
+  vf.classList.toggle("show", isNat);
+  $("layerBar").classList.toggle("hidden", !isNat);
+  $("visionCenter").classList.toggle("hidden", !isNat);
+  if (isNat && !vidConnected) {
+    vidConnected = true;
+    vf.src = "/video?t=" + Date.now();
+  } else if (!isNat && vidConnected) {
+    vidConnected = false;
+    vf.removeAttribute("src");
+  }
+}
+
+function applyMode() {
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === S.mode));
+  document.querySelectorAll("#controls .card").forEach(c => c.classList.toggle("hidden", !c.dataset.modes.split(",").includes(S.mode)));
+  const mt = !!S.multitrack;
+  document.querySelectorAll("[data-key='channel']").forEach(el => el.classList.toggle("hidden", mt));
+  ["ch_drone","ch_pad","ch_sparkle","ch_lead","ch_perc"].forEach(k => {
+    document.querySelectorAll(`[data-key='${k}']`).forEach(el => el.classList.toggle("hidden", !mt));
+  });
+  document.querySelectorAll("[data-key='echo_time']").forEach(el => el.classList.toggle("hidden", S.echo_sync !== "free"));
+  syncVideoFeed();
+
+  const tips = {
+    ambient: "Left↔Right glides chords · Up↕Down opens JIANT Filter & register · Move to bow phrases · Whip fast for a harp sweep · Pull torch back (Z) to flood Reverb.",
+    harp: "Sweep Left↔Right across glowing strings to strum · Up↕Down shifts chord zones & filter.",
+    arp: "Left↔Right picks chords · Up↕Down dials Euclidean density, octaves & filter · MIDI Clock locks JIANT Delay to BPM.",
+    theremin: "Left↔Right plays liquid scale-magnet lead · Micro-wiggle adds vibrato · High beam blooms harmony duet.",
+    nature: "Sonic Binoculars: Point at wildlife, birds, grass, waterholes, or overhead canopy. Panning auto-holds softly; settling locks onto living motion & ignores people/vehicles.",
+  };
+  $("howto").textContent = tips[S.mode] || "";
+}
+
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
+  S.mode = b.dataset.mode; applyMode(); send({ t:"set", k:"mode", v:S.mode });
+});
+$("panic").onclick = () => send({ t:"panic" });
+$("tapBtn").onclick = () => send({ t:"tap" });
+$("savePreset").onclick = () => {
+  const name = prompt("Name your custom preset:");
+  if (name && name.trim()) send({ t:"save_preset", name:name.trim() });
+};
+document.addEventListener("keydown", ev => {
+  if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
+  if (ev.code === "Space") { ev.preventDefault(); send({ t:"tap" }); }
+  else if (ev.code === "Escape") { send({ t:"panic" }); }
+  else if (ev.key === "m" || ev.key === "M") { send({ t:"toggle_mute" }); }
+  else if (ev.key >= "1" && ev.key <= "9") {
+    const idx = (+ev.key) - 1;
+    if (FACTORY_PRESETS[idx]) send({ t:"preset", name:FACTORY_PRESETS[idx] });
+  }
+});
+
+// --------------------------------------------------------------- socket
+function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function connect() {
+  ws = new WebSocket("ws://" + location.host + "/ws");
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === "hello") {
+      S = m.s; SPEC = m.spec;
+      JIANT_DESTS = m.jiant_dests || []; MOD_SOURCES = m.mod_sources || []; MOD_TARGETS = m.mod_targets || [];
+      FACTORY_PRESETS = m.presets || []; USER_PRESETS = m.user_presets || [];
+      PORTS = m.ports || []; PORT1 = m.port || ""; PORT2 = m.port2 || ""; CAMERAS = m.cameras || [];
+      $("midi").textContent = "MIDI: " + PORT1; $("midi").className = "pill ok";
+      $("qr").innerHTML = (m.qr || "") + `<div>Open on iPhone (same Wi-Fi / Hotspot):<br><code>${m.phone_url}</code><div class="hint">Or plug iPhone into USB-C for zero-signal Continuity Camera in Nature CV mode.</div></div>`;
+      renderPresets();
+      build();
+    } else if (m.t === "settings") {
+      S = m.s;
+      if (m.user_presets) { USER_PRESETS = m.user_presets; renderPresets(); }
+      if (m.ports) { PORTS = m.ports; PORT1 = m.port; PORT2 = m.port2; $("midi").textContent = "MIDI: " + PORT1; const pb = $("portBox"); if (pb) renderPorts(pb); }
+      if (m.cameras) { CAMERAS = m.cameras; const cb = $("camBox"); if (cb) renderCameras(cb); }
+      Object.keys(inputs).forEach(refreshValue);
+      ["macro_react","macro_lush","macro_motion","macro_space","bpm"].forEach(refreshValue);
+      const mm = $("modMatrix"); if (mm) renderModMatrix(mm);
+      applyMode();
+    } else if (m.t === "state") onState(m);
+  };
+  ws.onclose = () => { $("midi").textContent = "Server offline"; $("midi").className = "pill bad"; setTimeout(connect, 1500); };
+}
+
+// -------------------------------------------------- Trackpad / Mouse Play (Torch modes)
+const wall = $("wall"), g = wall.getContext("2d"), keys = $("keys"), kg = keys.getContext("2d");
+const windCanvas = $("windDial"), wg = windCanvas.getContext("2d");
+let simDown = false, simX = 0.5, simY = 0.5, simArea = 0.035, simShift = false;
+function wallCoords(ev) {
+  const r = wall.getBoundingClientRect();
+  return [Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))];
+}
+function sendSim(active) {
+  if (S.mode === "nature") return;
+  if (!active) { send({ t:"sim", f:0, x:simX, y:simY, p:0, a:0, blobs:[] }); return; }
+  const b0 = { x:+simX.toFixed(4), y:+simY.toFixed(4), p:245, a:+simArea.toFixed(4), h:0.12 };
+  const blobs = simShift ? [b0, { x:+(1 - simX).toFixed(4), y:+(Math.max(0.05, Math.min(0.95, 1 - simY))).toFixed(4), p:225, a:+(simArea * 0.8).toFixed(4), h:0.55 }] : [b0];
+  send({ t:"sim", f:1, x:b0.x, y:b0.y, p:245, a:b0.a, h:0.12, blobs });
+}
+wall.addEventListener("pointerdown", ev => {
+  if (S.mode === "nature") return;
+  wall.setPointerCapture(ev.pointerId);
+  simDown = true; simShift = ev.shiftKey;
+  [simX, simY] = wallCoords(ev);
+  sendSim(true);
+});
+wall.addEventListener("pointermove", ev => {
+  if (!simDown || S.mode === "nature") return;
+  simShift = ev.shiftKey;
+  [simX, simY] = wallCoords(ev);
+  sendSim(true);
+});
+const simUp = () => { if (simDown) { simDown = false; sendSim(false); } };
+wall.addEventListener("pointerup", simUp);
+wall.addEventListener("pointercancel", simUp);
+wall.addEventListener("wheel", ev => {
+  if (S.mode === "nature") return;
+  ev.preventDefault();
+  simArea = Math.max(0.004, Math.min(0.14, simArea - ev.deltaY * 0.00018));
+  if (simDown) sendSim(true);
+}, { passive:false });
+setInterval(() => { if (simDown && S.mode !== "nature") sendSim(true); }, 22);
+
+// ------------------------------------------------------------ Live Telemetry & Visuals
+const COL = { drone:"#a78bfa", pad:"#60a5fa", sparkle:"#ffd23f", harp:"#ffd23f", arp:"#ffd23f", echo:"#fb923c", lead:"#4ade80", harmony:"#34d399", perc:"#f472b6" };
+let st = null, prevNotes = new Set(), trail = [], trail2 = [], parts = [];
+
+function shortDst(d) {
+  if (!d) return "—";
+  if (d === "at") return "AT";
+  const m = { "cc:102":"P-Cut", "cc:74":"Cut", "cc:103":"Res", "cc:104":"Drive", "cc:91":"Verb", "cc:94":"Delay", "cc:93":"Chor", "cc:10":"Pan", "cc:73":"Atk", "cc:75":"Dec", "cc:72":"Rel", "cc:5":"Glide", "cc:1":"ModW", "cc:11":"Expr" };
+  return m[d] || d.toUpperCase();
+}
+
+function drawWindCompass(wind) {
+  const W = windCanvas.width, H = windCanvas.height, cx = W / 2, cy = H / 2, r = 26;
+  wg.clearRect(0, 0, W, H);
+  wg.strokeStyle = "#262638"; wg.lineWidth = 1.5;
+  wg.beginPath(); wg.arc(cx, cy, r, 0, Math.PI * 2); wg.stroke();
+  wg.beginPath(); wg.moveTo(cx - r, cy); wg.lineTo(cx + r, cy); wg.moveTo(cx, cy - r); wg.lineTo(cx, cy + r); wg.stroke();
+  if (!wind) return;
+  const vx = wind.vx || 0, vy = wind.vy || 0, coh = wind.coherence || 0;
+  const mag = Math.min(1, Math.hypot(vx, vy) / 1.4);
+  const dx = vx / (Math.hypot(vx, vy) + 1e-4) * mag * (r - 4);
+  const dy = vy / (Math.hypot(vx, vy) + 1e-4) * mag * (r - 4);
+  wg.strokeStyle = coh > 0.5 ? "#ffd23f" : "#38bdf8"; wg.lineWidth = 3; wg.lineCap = "round";
+  wg.beginPath(); wg.moveTo(cx, cy); wg.lineTo(cx + dx, cy + dy); wg.stroke();
+  wg.fillStyle = coh > 0.5 ? "#ffd23f" : "#38bdf8";
+  wg.beginPath(); wg.arc(cx + dx, cy + dy, 3.5, 0, Math.PI * 2); wg.fill();
+}
+
+function updateVisionDashboard(v, jrn, causeLog) {
+  if (!v) return;
+  const eco = v.eco || {}, wl = v.wildlife || {}, ml = v.ml || {}, cam = v.cam || {};
+  const cs = eco.cam_state || cam.status || "idle";
+  const cp = $("camStatePill");
+  cp.textContent = cs.toUpperCase();
+  cp.className = "pill " + (cs === "settled" ? "ok" : (cs === "panning" || cs === "settling" ? "warn" : (cs === "calibrating" ? "cyan" : "bad")));
+
+  const mp = $("mlPill");
+  if (ml.status === "ready") { mp.textContent = `MDV6-${ml.variant} · ${ml.infer_ms}ms · ${ml.device}`; mp.className = "pill ok"; }
+  else if (ml.status === "missing_weights") { mp.textContent = "MDV6 weights missing (run --setup-wildlife)"; mp.className = "pill warn"; }
+  else { mp.textContent = `MDV6: ${ml.status || "idle"}`; mp.className = "pill"; }
+
+  const jp = $("jrnPill");
+  if (jrn && jrn.active) { jp.classList.remove("hidden"); jp.className = "pill bad"; jp.textContent = `● REC · ${jrn.sightings} snaps`; }
+  else jp.classList.add("hidden");
+
+  // Hint bar over viewfinder
+  $("wallHint").textContent = `${cam.label || "Camera"} · ${v.eco_fps || 0} fps · ${cs.toUpperCase()}` + (S.audio_profile === "speaker" ? " · POCKET SPK" : " · AUX");
+
+  // Ecology instruments
+  const wind = eco.wind || {}, col = eco.color || {};
+  drawWindCompass(wind);
+  $("vCoh").textContent = Math.round((wind.coherence || 0) * 100) + "%";
+  if (col.rgb) $("colorSwatch").style.background = `rgb(${col.rgb[0]},${col.rgb[1]},${col.rgb[2]})`;
+  $("vWarm").textContent = Math.round((col.warmth || 0.5) * 100) + "%";
+  $("bWarm").style.width = Math.round((col.warmth || 0.5) * 100) + "%";
+  $("vLuma").textContent = Math.round((col.luma || 0.5) * 100) + "%";
+  $("vEdge").textContent = Math.round((col.edge || 0.3) * 100) + "%";
+  $("vFps").textContent = `${v.eco_fps || 0} / ${ml.ml_fps || 0} fps`;
+  $("vLat").textContent = ml.infer_ms ? `${ml.infer_ms} ms (${ml.device})` : "—";
+  const pSpd = eco.cam_speed || 0, pThr = eco.pan_thresh || 1.65;
+  $("vPan").textContent = `${pSpd.toFixed(2)} / ${pThr.toFixed(1)}`;
+  $("bPan").style.width = Math.min(100, Math.round(pSpd / Math.max(0.5, pThr * 1.4) * 100)) + "%";
+  $("bPan").style.background = pSpd > pThr ? "var(--hot)" : "var(--cyan)";
+
+  // Creature Radar cards
+  const radar = $("radar");
+  const creatures = wl.creatures || [];
+  if (!creatures.length) {
+    radar.innerHTML = '<span class="hint">Scanning landscape — listening to wind, light &amp; ripples…</span>';
+  } else {
+    radar.innerHTML = creatures.map(c => {
+      const cls = "creatureCard" + (c.kind === "bird" ? " bird" : "") + (c.state !== "active" ? " occluded" : "");
+      const nm = (c.species && c.species !== "wildlife" ? c.species : c.kind).toUpperCase();
+      return `<div class="${cls}"><div class="top"><span>#${c.id} ${nm}</span><span>${Math.round(c.conf * 100)}%</span></div>`
+        + `<div class="meta">${c.state} · pres ${Math.round(c.presence * 100)}% · micro ${Math.round(c.micro_motion * 100)}%</div>`
+        + `<div class="bar"><i style="width:${Math.round(c.micro_motion * 100)}%;background:${c.kind === "bird" ? "var(--cyan)" : "var(--hot)"}"></i></div></div>`;
+    }).join("");
+  }
+
+  // "Why Did That Note Play?" feed
+  const feed = $("causeFeed");
+  if (causeLog && causeLog.length) {
+    feed.innerHTML = causeLog.map(row => `<div class="causeRow ${row.kind}"><span class="tm">${row.t}</span><span>${row.msg}</span></div>`).join("");
+  }
+}
+
+function onState(m) {
+  st = m;
+  const mb = $("muteBtn");
+  mb.textContent = m.muted ? "🔇 Muted" : "🔊 Live";
+  mb.className = "btn " + (m.muted ? "warn" : "ok");
+
+  const ph = $("phone");
+  if (S.mode === "nature" && m.vision && m.vision.cam) {
+    const ok = m.vision.cam.status === "live";
+    ph.textContent = ok ? `Cam: ${m.vision.eco_fps} fps` : `Cam: ${m.vision.cam.status}`;
+    ph.className = "pill " + (ok ? "ok" : "warn");
+  } else if (m.sim) { ph.textContent = "Trackpad play"; ph.className = "pill ok"; }
+  else { ph.textContent = m.phone ? `Phone: ${m.fps} fps` : "Phone: offline"; ph.className = "pill " + (m.phone ? "ok" : "bad"); }
+
+  const vp = $("voicesPill");
+  const totalV = m.voices + m.rel_voices;
+  vp.textContent = `Voices: ${m.voices}/${m.max_voices}`;
+  vp.className = "pill " + (m.voices >= m.max_voices ? "bad" : (totalV >= m.max_voices ? "warn" : "ok"));
+
+  $("bpmDisp").textContent = Math.round(m.bpm || S.bpm || 96);
+  $("chordSym").textContent = S.mode === "theremin" ? (m.lead || "—") : (m.chord_label || "—");
+  $("chordRoman").textContent = S.mode === "theremin" ? "" : (m.chord_roman || "");
+  $("chordNotes").textContent = S.mode === "theremin" ? "" : (m.chord.length ? m.chord.join("  ") : "");
+
+  const b = $("badge");
+  if (m.gesture) { b.textContent = m.gesture; b.classList.add("show"); }
+  else b.classList.remove("show");
+
+  $("mSpd").textContent = (m.speed || 0).toFixed(2);
+  $("bSpd").style.width = Math.min(100, (m.speed || 0) / 3.0 * 100) + "%";
+  $("mZ").textContent = Math.round((m.z || 0) * 100) + "%";
+  $("bZ").style.width = Math.round((m.z || 0) * 100) + "%";
+  $("mVox").textContent = `${m.voices}${m.rel_voices ? "+" + m.rel_voices : ""}/${m.max_voices}`;
+  $("bVox").style.width = Math.min(100, (m.voices / Math.max(1, m.max_voices)) * 100) + "%";
+  $("bVoxTail").style.width = Math.min(100, ((m.voices + m.rel_voices) / Math.max(1, m.max_voices)) * 100) + "%";
+
+  const ccb = $("ccBars");
+  if (m.mods && m.mods.length) {
+    if (ccb.children.length !== m.mods.length) {
+      ccb.innerHTML = m.mods.map(() => '<div class="ccb"><div class="t"></div><div class="n"></div><div class="bar"><i></i></div></div>').join("");
+    }
+    m.mods.forEach((mod, i) => {
+      const el = ccb.children[i];
+      el.style.opacity = mod.en ? "1" : "0.35";
+      el.children[0].textContent = shortDst(mod.dst);
+      el.children[1].textContent = mod.val;
+      el.children[2].firstChild.style.width = Math.round(mod.val / 127 * 100) + "%";
+    });
+  }
+
+  if (S.mode === "nature") {
+    updateVisionDashboard(m.vision, m.journal, m.cause_log);
+  } else {
+    $("wallHint").textContent = "Drag to play · Scroll = Beam Z · Shift = 2nd torch";
+  }
+
+  const nowSet = new Set(m.notes.map(n => n[0] + ":" + n[2]));
+  for (const [n, owner, ch] of m.notes) {
+    const key = n + ":" + ch;
+    if (!prevNotes.has(key) && owner !== "drone" && owner !== "pad") {
+      const y = 1 - (n - 36) / 72;
+      parts.push({ x:m.x + (Math.random() - .5) * .07, y:Math.max(.05, Math.min(.95, y)), life:1, c:COL[owner] || "#ffd23f", r: owner === "echo" ? 5 : 9 });
+    }
+  }
+  prevNotes = nowSet;
+
+  if (m.on) { trail.push([m.x, m.y, m.z]); if (trail.length > 36) trail.shift(); }
+  else if (trail.length) trail.shift();
+  if (m.on2) { trail2.push([m.x2, m.y2, m.z2]); if (trail2.length > 36) trail2.shift(); }
+  else if (trail2.length) trail2.shift();
+}
+
+function drawCornerBox(x1, y1, x2, y2, color, dashed, label, micro) {
+  const bw = x2 - x1, bh = y2 - y1, cl = Math.min(22, bw * 0.25, bh * 0.25);
+  g.save();
+  g.strokeStyle = color; g.lineWidth = dashed ? 2 : 3;
+  if (dashed) g.setLineDash([7, 5]);
+  if (dashed) {
+    g.strokeRect(x1, y1, bw, bh);
+  } else {
+    g.beginPath();
+    g.moveTo(x1, y1 + cl); g.lineTo(x1, y1); g.lineTo(x1 + cl, y1);
+    g.moveTo(x2 - cl, y1); g.lineTo(x2, y1); g.lineTo(x2, y1 + cl);
+    g.moveTo(x2, y2 - cl); g.lineTo(x2, y2); g.lineTo(x2 - cl, y2);
+    g.moveTo(x1 + cl, y2); g.lineTo(x1, y2); g.lineTo(x1, y2 - cl);
+    g.stroke();
+  }
+  g.setLineDash([]);
+  // Micro-motion energy bar along bottom of box
+  if (micro > 0.02) {
+    g.fillStyle = "rgba(0,0,0,0.55)"; g.fillRect(x1 + 3, y2 - 8, bw - 6, 5);
+    g.fillStyle = color; g.fillRect(x1 + 3, y2 - 8, (bw - 6) * Math.min(1, micro), 5);
+  }
+  // Crisp label pill
+  g.font = "700 13px -apple-system, sans-serif";
+  const tw = g.measureText(label).width + 12;
+  const ly = Math.max(24, y1 - 6);
+  g.fillStyle = "rgba(7,7,12,0.78)"; g.fillRect(x1, ly - 17, tw, 20);
+  g.fillStyle = color; g.textAlign = "left"; g.fillText(label, x1 + 6, ly - 2);
+  g.restore();
+}
+
+function drawNatureHUD(W, H) {
+  g.clearRect(0, 0, W, H);
+  if (!st || !st.vision) return;
+  const eco = st.vision.eco || {}, wl = st.vision.wildlife || {};
+
+  // 1. Optional Dual-Timescale Heatmap (amber = fast rustles, blue = slow frozen silhouette)
+  if (LAYERS.heatmap && eco.heatmap && eco.heatmap.fast) {
+    const hw = eco.heatmap.w, hh = eco.heatmap.h, cw = W / hw, ch = H / hh;
+    const fArr = eco.heatmap.fast, sArr = eco.heatmap.slow;
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+      const i = y * hw + x;
+      const fv = fArr[i], sv = sArr[i];
+      if (sv > 22) { g.fillStyle = `rgba(56,189,248,${(sv / 255) * 0.42})`; g.fillRect(x * cw, y * ch, cw + 1, ch + 1); }
+      if (fv > 24) { g.fillStyle = `rgba(255,210,63,${(fv / 255) * 0.48})`; g.fillRect(x * cw, y * ch, cw + 1, ch + 1); }
+    }
+  }
+
+  // 2. Strata & Harmony Zones
+  if (LAYERS.strata) {
+    const labels = st.zone_labels || [];
+    const zn = labels.length;
+    g.font = "600 15px -apple-system, sans-serif"; g.textAlign = "center";
+    for (let i = 0; i < zn; i++) {
+      const x0 = i / zn * W, w = W / zn;
+      if (i === st.zone) { g.fillStyle = "rgba(255,210,63,0.08)"; g.fillRect(x0, 0, w, H); }
+      g.strokeStyle = "rgba(255,255,255,0.08)"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, H); g.stroke();
+      g.fillStyle = i === st.zone ? "#ffd23f" : "rgba(255,255,255,0.42)";
+      g.fillText(labels[i], x0 + w / 2, H - 12);
+    }
+    // Sky / Mid / Ground strata dividers
+    g.save(); g.strokeStyle = "rgba(255,255,255,0.16)"; g.setLineDash([5, 6]);
+    [H * 0.33, H * 0.67].forEach(yy => { g.beginPath(); g.moveTo(0, yy); g.lineTo(W, yy); g.stroke(); });
+    g.fillStyle = "rgba(255,255,255,0.4)"; g.font = "600 11px -apple-system, sans-serif"; g.textAlign = "right";
+    g.fillText("SKY / BIRDS", W - 10, 22);
+    g.fillText("WILDLIFE / WIND", W - 10, H * 0.33 + 18);
+    g.fillText("GROUND / WATER", W - 10, H * 0.67 + 18);
+    g.restore();
+  }
+
+  // 3. 12x9 Wind Optical Flow Vector Field
+  if (LAYERS.flow && eco.flow_grid && eco.flow_grid.length === 108) {
+    const gxN = 12, gyN = 9, cw = W / gxN, ch = H / gyN;
+    const panning = eco.cam_state === "panning" || eco.cam_state === "settling";
+    const coh = (eco.wind && eco.wind.coherence) || 0;
+    g.save(); g.lineWidth = 2; g.lineCap = "round";
+    for (let gy = 0; gy < gyN; gy++) for (let gx = 0; gx < gxN; gx++) {
+      const [vx, vy] = eco.flow_grid[gy * gxN + gx];
+      const mag = Math.hypot(vx, vy);
+      if (mag < 0.14) continue;
+      const ox = (gx + 0.5) * cw, oy = (gy + 0.5) * ch;
+      const sc = Math.min(26, mag * 14);
+      const tx = ox + (vx / mag) * sc, ty = oy + (vy / mag) * sc;
+      g.strokeStyle = panning ? "rgba(180,180,200,0.28)" : (coh > 0.5 ? "rgba(255,210,63,0.78)" : "rgba(56,189,248,0.68)");
+      g.beginPath(); g.moveTo(ox, oy); g.lineTo(tx, ty); g.stroke();
+    }
+    g.restore();
+  }
+
+  // 4. Canopy Scanline (16 sensor dots across middle)
+  if ((LAYERS.canopy || S.nature_submode === "canopy") && eco.canopy_state) {
+    const cy = H * 0.5;
+    g.strokeStyle = "rgba(255,255,255,0.22)"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, cy); g.lineTo(W, cy); g.stroke();
+    eco.canopy_state.forEach((lit, i) => {
+      const cx = ((i + 0.5) / 16) * W;
+      g.beginPath(); g.arc(cx, cy, lit ? 8 : 4.5, 0, Math.PI * 2);
+      g.fillStyle = lit ? "#ffd23f" : "rgba(255,255,255,0.22)";
+      g.fill();
+    });
+  }
+
+  // 5. Wildlife Boxes (MegaDetector v6) + Masked Persons/Vehicles
+  if (LAYERS.boxes) {
+    (wl.persons || []).concat(wl.vehicles || []).forEach(p => {
+      const x1 = p.x1 * W, y1 = p.y1 * H, x2 = p.x2 * W, y2 = p.y2 * H;
+      g.save();
+      g.fillStyle = "rgba(248,113,113,0.12)"; g.fillRect(x1, y1, x2 - x1, y2 - y1);
+      g.restore();
+      drawCornerBox(x1, y1, x2, y2, "rgba(248,113,113,0.72)", true, "MASKED (IGNORED)", 0);
+    });
+    const spotId = wl.spotlight ? wl.spotlight.id : -1;
+    (wl.creatures || []).forEach(c => {
+      const x1 = c.x1 * W, y1 = c.y1 * H, x2 = c.x2 * W, y2 = c.y2 * H;
+      const isBird = c.kind === "bird";
+      const col = isBird ? "#38bdf8" : "#ffd23f";
+      const nm = (c.species && c.species !== "wildlife" ? c.species : c.kind).toUpperCase();
+      const lbl = `#${c.id} ${nm} ${Math.round(c.conf * 100)}%` + (c.state !== "active" ? " · GRACE" : "");
+      drawCornerBox(x1, y1, x2, y2, col, c.state !== "active", lbl, c.micro_motion || 0);
+      if (c.id === spotId) {
+        g.save(); g.strokeStyle = "rgba(255,210,63,0.5)"; g.lineWidth = 2;
+        g.beginPath(); g.arc(c.cx * W, c.cy * H, 14 + (c.micro_motion || 0) * 28, 0, Math.PI * 2); g.stroke();
+        g.restore();
+      }
+    });
+  }
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const W = wall.width, H = wall.height;
+  if (S.mode === "nature") {
+    drawNatureHUD(W, H);
+    drawKeys();
+    return;
+  }
+
+  g.fillStyle = "rgba(5,5,10,0.34)"; g.fillRect(0, 0, W, H);
+  if (!st) return;
+
+  if (S.mode === "harp") {
+    const zN = st.zone_labels ? st.zone_labels.length : (S.chord_zones || 5);
+    g.font = "600 16px -apple-system, sans-serif"; g.textAlign = "left";
+    for (let i = 0; i < zN; i++) {
+      const y0 = H - ((i + 1) / zN) * H, bh = H / zN;
+      const active = i === st.zone;
+      g.fillStyle = active ? "rgba(96,165,250,0.09)" : "rgba(255,255,255,0.01)";
+      g.fillRect(0, y0 + 1, W, bh - 2);
+      g.fillStyle = active ? "#60a5fa" : "rgba(255,255,255,0.22)";
+      g.fillText(st.zone_labels?.[i] || "", 12, y0 + bh / 2 + 5);
+    }
+    const strings = st.harp_notes || [];
+    const N = strings.length || S.harp_strings || 16;
+    const pluckMap = new Map();
+    (st.harp_plucks || []).forEach(([idx, age]) => { if (!pluckMap.has(idx) || age < pluckMap.get(idx)) pluckMap.set(idx, age); });
+    const nowT = performance.now() * 0.045;
+    g.font = "500 12px -apple-system, sans-serif"; g.textAlign = "center";
+    for (let i = 0; i < N; i++) {
+      const sx = ((i + 0.5) / N) * W;
+      const age = pluckMap.get(i);
+      const amp = age !== undefined ? Math.max(0, (1 - age / 0.75)) * 11 * Math.sin(nowT + i) : 0;
+      g.beginPath(); g.moveTo(sx, 0); g.quadraticCurveTo(sx + amp, H * 0.5, sx, H);
+      g.strokeStyle = age !== undefined ? `rgba(255,210,63,${0.35 + (1 - age / 0.75) * 0.65})` : "rgba(255,255,255,0.13)";
+      g.lineWidth = age !== undefined ? 2.6 : 1.1; g.stroke();
+      if (strings[i]) { g.fillStyle = age !== undefined ? "#ffd23f" : "rgba(255,255,255,0.26)"; g.fillText(strings[i], sx, H - 12); }
+    }
+  } else {
+    const labels = S.mode === "theremin" ? (st.grid || []) : (st.zone_labels || []);
+    const zones = labels.length;
+    g.font = "600 19px -apple-system, sans-serif"; g.textAlign = "center";
+    for (let i = 0; i < zones; i++) {
+      const x0 = i / zones * W, w = W / zones;
+      const active = S.mode === "theremin" ? i === st.idx : i === st.zone;
+      g.fillStyle = active ? "rgba(255,210,63,0.085)" : "rgba(255,255,255,0.012)";
+      g.fillRect(x0 + 1, 0, w - 2, H);
+      g.fillStyle = active ? "#ffd23f" : "rgba(255,255,255,0.26)";
+      g.fillText(labels[i], x0 + w / 2, H - 16);
+    }
+  }
+
+  for (const p of parts) {
+    p.life -= 0.015; p.y -= 0.0018;
+    g.globalAlpha = Math.max(0, p.life); g.fillStyle = p.c;
+    g.beginPath(); g.arc(p.x * W, p.y * H, p.r * (1.7 - p.life * 0.6), 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1; parts = parts.filter(p => p.life > 0);
+
+  if (st.on && st.on2) {
+    g.save(); g.strokeStyle = "rgba(56,189,248,0.4)"; g.lineWidth = 2; g.setLineDash([6, 6]);
+    g.beginPath(); g.moveTo(st.x * W, st.y * H); g.lineTo(st.x2 * W, st.y2 * H); g.stroke();
+    g.restore();
+  }
+  const drawBeam = (tr, active, bx, by, bz, rgb) => {
+    for (let i = 1; i < tr.length; i++) {
+      g.strokeStyle = `rgba(${rgb},${i / tr.length * 0.62})`; g.lineWidth = 2 + i / tr.length * 7;
+      g.beginPath(); g.moveTo(tr[i - 1][0] * W, tr[i - 1][1] * H); g.lineTo(tr[i][0] * W, tr[i][1] * H); g.stroke();
+    }
+    if (active) {
+      const x = bx * W, y = by * H, r = 26 + bz * 78 + (st.bright || 0) * 24;
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, "rgba(255,250,220,1)"); grd.addColorStop(0.28, `rgba(${rgb},0.62)`); grd.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = `rgba(${rgb},0.45)`; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(x, y, 16 + bz * 58, 0, Math.PI * 2); g.stroke();
+    }
+  };
+  drawBeam(trail, st.on, st.x, st.y, st.z || 0.3, "255,210,63");
+  drawBeam(trail2, st.on2, st.x2, st.y2, st.z2 || 0.3, "56,189,248");
+
+  if (!st.on && !st.phone && !st.sim) {
+    g.fillStyle = "rgba(255,255,255,.32)"; g.font = "17px -apple-system, sans-serif"; g.textAlign = "center";
+    g.fillText("Point phone at wall — or drag right here to play!", W / 2, H / 2);
+  }
+  drawKeys();
+}
+
+function drawKeys() {
+  if (!st) return;
+  const W = keys.width, H = keys.height, lo = 24, hi = 108;
+  const sounding = new Map();
+  (st.notes || []).forEach(([n, owner]) => sounding.set(n, owner));
+  const whites = []; for (let n = lo; n <= hi; n++) if (![1,3,6,8,10].includes(n % 12)) whites.push(n);
+  const ww = W / whites.length;
+  kg.clearRect(0, 0, W, H);
+  whites.forEach((n, i) => {
+    kg.fillStyle = sounding.has(n) ? (COL[sounding.get(n)] || "#ffd23f") : "#d9d9e3";
+    kg.fillRect(i * ww + .5, 0, ww - 1, H);
+  });
+  whites.forEach((n, i) => {
+    const b = n + 1; if (b > hi || ![1,3,6,8,10].includes(b % 12)) return;
+    kg.fillStyle = sounding.has(b) ? (COL[sounding.get(b)] || "#ffd23f") : "#1a1a22";
+    kg.fillRect((i + 1) * ww - ww * .3, 0, ww * .6, H * .6);
+  });
+}
+
+requestAnimationFrame(frame);
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+aiohttp
+mido
+python-rtmidi
+cryptography
+qrcode
